@@ -25,6 +25,19 @@ class RecActivity : AppCompatActivity() {
     private lateinit var modes: LinearLayout; private lateinit var sizes: LinearLayout; private lateinit var info: TextView; private lateinit var list: LinearLayout; private lateinit var root: FrameLayout
     private lateinit var bar: LinearLayout
     private var link: Link? = null; private var clips: List<kotlin.Pair<String, Long>>? = null; private var limit = 60
+    /* the list stays on this phone, so it can be seen (and what is copied here can be played) without the baby phone */
+    private fun tag(id: String?) = Integer.toHexString((id ?: "").hashCode())
+    private val tag by lazy { tag(Prefs(this).pair?.id) }; private val book by lazy { File(filesDir, "list-$tag.json") }
+    private var fresh = false; private var lastMode = 0; private var lastGb = 5; private var quietGet = false
+    private fun remember() { try { val s = ParentService.inst; if (s?.on == true) { lastMode = s.recMode; lastGb = s.recGb }
+        book.writeText(JSONObject().put("m", lastMode).put("g", lastGb).put("a", org.json.JSONArray().apply { clips?.forEach { (n, z) -> put(JSONObject().put("n", n).put("s", z).put("l", lites[n] ?: 0)) } }).toString()) } catch (e: Exception) {} }
+    private fun recall() {
+        val mine = Prefs(this).cams().map { tag(it.pair.id) }.toSet() + tag        // cameras that were deleted leave nothing behind
+        for (d in arrayOf("rec", "th")) File(filesDir, d).listFiles()?.forEach { if (it.name !in mine) it.deleteRecursively() }
+        filesDir.listFiles()?.forEach { if (it.name.startsWith("list-") && it.name.removePrefix("list-").removeSuffix(".json") !in mine) it.delete() }
+        try { val j = JSONObject(book.readText()); lastMode = j.optInt("m"); lastGb = j.optInt("g", 5); val a = j.getJSONArray("a"); clips = (0 until a.length()).map { a.getJSONObject(it) }.filter { Clips.ok(it.optString("n")) }.map { if (it.optLong("l") > 0) lites[it.optString("n")] = it.optLong("l"); it.optString("n") to it.optLong("s") } } catch (e: Exception) {}
+        if (clips != null) rows()
+    }
     private val lites = HashMap<String, Long>()       // recordings with a light copy, for mobile data
     private var getting: String? = null; private var part: Chunks? = null; private var player: View? = null; private var visible = false; private var dialing = false
 
@@ -37,6 +50,7 @@ class RecActivity : AppCompatActivity() {
         bar = row(); all.addView(bar, lp(FILL, WRAP, t = dp(14)))
         list = col(); all.addView(list, lp(FILL, WRAP, t = dp(8), b = dp(16))); r.addView(ScrollView(this).apply { addView(all); isVerticalScrollBarEnabled = false }, lp(FILL, 0, 1f))
         root.addView(r); setContentView(root)
+        recall()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (player != null) shut() else finish() } })
     }
     private fun chip(row: LinearLayout, s: String, on: Boolean, f: () -> Unit) = row.addView(txt(s, 12, if (on) C.NIGHT else C.CREAM, true).apply { gravity = Gravity.CENTER; background = tapBox(if (on) C.LAMP else C.CARD, 14); minHeight = dp(46); isSelected = on; setOnClickListener { f() } }, lp(0, FILL, 1f, l = dp(3), r = dp(3)))
@@ -44,9 +58,9 @@ class RecActivity : AppCompatActivity() {
     private fun change(m: Int, g: Int) { val s = ParentService.inst; if (s?.on == true) { s.rec(m, g); draw() } else Toast.makeText(this, if (Prefs(this).pair == null) t("Tambah kamera dulu", "Add a camera first") else t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show() }
     private var drawn = ""
     private fun draw() {
-        val s = ParentService.inst; val m = s?.recMode ?: 0; val g = s?.recGb ?: 5; val key = "$m $g ${s?.cool}"
+        val s = ParentService.inst; val up = s?.on == true; if (up && s!!.recGb > 0) { if (s.recMode != lastMode || s.recGb != lastGb) { lastMode = s.recMode; lastGb = s.recGb; if (clips != null) remember() } }; val m = lastMode; val g = lastGb; val key = "$m $g $up"
         if (key != drawn) {
-            drawn = key; modes.removeAllViews(); sizes.removeAllViews()
+            drawn = key; modes.alpha = if (up) 1f else 0.45f; sizes.alpha = modes.alpha; modes.removeAllViews(); sizes.removeAllViews()
             // on = sound and movement; the phone does the rest
             chip(modes, t("Tutup", "Off"), m == 0) { change(0, g) }; chip(modes, t("Rakam auto", "Auto record"), m > 0) { change(2, g) }
             for (x in intArrayOf(2, 5, 10)) chip(sizes, "$x GB", g == x) { change(m, x) }
@@ -56,8 +70,8 @@ class RecActivity : AppCompatActivity() {
         val c = clips
         val st = when (s?.recState ?: "") { "WRITING" -> t("Sedang merakam", "Recording now"); "FULL" -> t("Storan penuh", "Storage full"); "HOT" -> t("Panas · rakaman berhenti", "Hot · recording paused"); else -> "" }
         info.text = when {
-            getting != null -> (if (getting in saves) t("Menyimpan…", "Saving…") else t("Memuat turun…", "Loading…")) + " " + (part?.percent() ?: 0) + "%"
-            s == null || !s.on -> t("Tidak bersambung", "Not connected")
+            getting != null && !quietGet -> (if (getting in saves) t("Menyimpan…", "Saving…") else t("Memuat turun…", "Loading…")) + " " + (part?.percent() ?: 0) + "%"
+            s == null || !s.on -> t("Tidak bersambung", "Not connected") + if (c.isNullOrEmpty()) "" else " · ${c.size} " + t("rakaman di telefon bayi", "recordings on the baby phone")
             c == null && s.babyVersion in 1 until Update.code(this) -> t("Kemas kini telefon bayi", "Update the baby phone")
             c == null -> t("Membuka…", "Opening…")
             st.isNotEmpty() -> st
@@ -119,32 +133,38 @@ class RecActivity : AppCompatActivity() {
     private val pics = HashMap<String, kotlin.Pair<ImageView, TextView>>(); private var asked: String? = null; private var askedAt = 0L; private val noThumb = HashSet<String>()
     private fun base(n: String) = n.replace("-k.mp4", "").replace(".mp4", "")
     /* small pictures are kept on this phone, so each is fetched only once */
-    private val thumbs by lazy { File(cacheDir, "th/" + Integer.toHexString((Prefs(this).pair?.id ?: "").hashCode())).apply { mkdirs() } }
+    private val thumbs by lazy { File(filesDir, "th/$tag").apply { mkdirs() } }
     private fun thumbFile(n: String) = thumbs.list()?.firstOrNull { it.startsWith(base(n) + ".") }?.let { File(thumbs, it) }
     private fun show(n: String, f: File) { val (im, len) = pics[n] ?: return; val sec = f.name.split(".").getOrNull(1)?.toLongOrNull() ?: 0
         im.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.path)); len.text = "%d:%02d".format(Locale.US, sec / 60, sec % 60); len.visibility = View.VISIBLE }
     private fun nextThumb() {
         val now = android.os.SystemClock.elapsedRealtime(); if (getting != null || !can) return
         asked?.let { if (now - askedAt < 6000) return; noThumb.add(it); asked = null }
-        val n = clips?.take(limit)?.map { it.first }?.firstOrNull { it !in noThumb && thumbFile(it) == null } ?: return
+        val n = clips?.take(limit)?.map { it.first }?.firstOrNull { it !in noThumb && thumbFile(it) == null } ?: run { ahead(); return }
         asked = n; askedAt = now; tell(JSONObject().put("t", "thumb").put("n", n))
     }
 
+    /* home WiFi and nothing else to do: copy the light versions here, so they play later without the baby phone */
+    private fun ahead() {
+        if (link == null || !fresh || player != null || saves.isNotEmpty() || (shelf.listFiles()?.sumOf { it.length() } ?: 0) > 200_000_000L) return
+        val n = clips?.take(60)?.map { it.first }?.firstOrNull { lites[it] != null && !whole(it).exists() && !whole("$it#").exists() } ?: return
+        load("$n#"); quietGet = true; draw()
+    }
     /* ---- save in this phone's gallery ---- */
     /* watched or saved recordings stay on this phone for a while (up to 300 MB), so they open at once the next time */
-    private val shelf by lazy { File(cacheDir, "rec/" + Integer.toHexString((Prefs(this).pair?.id ?: "").hashCode())).apply { mkdirs(); listFiles()?.forEach { if (it.name.endsWith(".part")) it.delete() } } }
+    private val shelf by lazy { File(filesDir, "rec/$tag").apply { mkdirs(); listFiles()?.forEach { if (it.name.endsWith(".part")) it.delete() } } }
     private val storing = HashSet<String>()
     /* "name#" = the light copy of a recording */
     private fun nm(k: String) = k.removeSuffix("#"); private fun isLite(k: String) = k.endsWith("#")
     private fun whole(k: String, end: String = ".mp4") = File(shelf, base(nm(k)) + (if (isLite(k)) ".lite" else "") + end)
-    private fun trim() { var sum = 0L; File(cacheDir, "rec").walkTopDown().filter { it.isFile && it.name.endsWith(".mp4") }.sortedByDescending { it.lastModified() }.forEach { sum += it.length(); if (sum > 300_000_000L && it.name !in storing) it.delete() } }
+    private fun trim() { var sum = 0L; File(filesDir, "rec").walkTopDown().filter { it.isFile && it.name.endsWith(".mp4") }.sortedByDescending { it.lastModified() }.forEach { sum += it.length(); if (sum > 300_000_000L && it.name !in storing) it.delete() } }
     private val saves = LinkedHashSet<String>(); private val sp by lazy { getSharedPreferences("saved", 0) }; private val saved get() = sp.all.keys
     private val perm = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) wish?.let { save(it) } }; private var wish: String? = null
     private fun save(n: String) {
         if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != 0) { wish = n; perm.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE); return }
         if (whole(n).exists()) { store(n); return }
         if (!can) { Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show(); return }
-        saves.add(n); if (getting == null) load(n); draw()
+        saves.add(n); if (getting == null || quietGet) load(n); draw()
     }
     private fun store(n: String) {
         saves.remove(n); val name = "ProBaby-" + base(n).take(15) + ".mp4"; val src = whole(n); storing.add(src.name)
@@ -183,7 +203,8 @@ class RecActivity : AppCompatActivity() {
                 lites.clear(); for (i in 0 until a.length()) a.getJSONObject(i).let { if (it.optLong("l") > 0) lites[it.optString("n")] = it.optLong("l") }
                 going.retainAll(new.map { it.first }.toSet()); if (going.isNotEmpty()) { val left = going.size; if (left != wiped) { wiped = left; wipe() } else { going.clear(); wiped = -1 } } else wiped = -1
                 val seen = new.filter { it.first !in going }
-                if (seen != clips) { clips = seen; val live = new.map { base(it.first) }.toSet(); thumbs.listFiles()?.forEach { if (it.name.substringBefore(".") !in live) it.delete() }; shelf.listFiles()?.forEach { if (it.name.substringBefore(".") !in live && it.name !in storing) it.delete() }; rows() }; draw() }
+                val first = !fresh; fresh = true; val same = seen == clips; if (!same) clips = seen; if (first || !same) remember()
+                if (!same) { val live = new.map { base(it.first) }.toSet(); thumbs.listFiles()?.forEach { if (it.name.substringBefore(".") !in live) it.delete() }; shelf.listFiles()?.forEach { if (it.name.substringBefore(".") !in live && it.name !in storing) it.delete() }; rows() }; draw() }
             "gone" -> { saves.remove(j.optString("n")); if (asked == j.optString("n")) asked = null; if (getting?.let { nm(it) } == j.optString("n")) { lost(t("Rakaman tiada", "Recording is gone")) }; tell(JSONObject().put("t", "list")) }
             "thumb" -> { val n = j.optString("n"); if (n != asked) return; asked = null
                 val d = try { java.util.Base64.getDecoder().decode(j.optString("d")) } catch (e: Exception) { ByteArray(0) }
@@ -195,10 +216,10 @@ class RecActivity : AppCompatActivity() {
         }
     }
     private var wiped = -1; private var playing: Chunks? = null
-    private fun lost(s: String) { saves.clear(); shut(); stopGet(); draw(); Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
+    private fun lost(s: String) { if (quietGet) { stopGet(); return }; saves.clear(); shut(); stopGet(); draw(); Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
     private fun fetch(n: String) {
         for (k in arrayOf(n, "$n#")) if (whole(k).exists() && (k == n || far || !can)) { whole(k).setLastModified(System.currentTimeMillis()); play(n, k, null); return }
-        if (!can) { Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show(); return }
+        if (!can) { Toast.makeText(this, t("Buka telefon bayi untuk main", "Turn on the baby phone to play"), Toast.LENGTH_SHORT).show(); return }
         val k = if (link == null && lites[n] != null) "$n#" else n      // mobile data: the light copy starts at once
         if (getting != k) load(k); part?.let { play(n, k, it) }
     }
@@ -206,7 +227,7 @@ class RecActivity : AppCompatActivity() {
     private fun load(n: String) {
         stopGet(); val z = (if (isLite(n)) lites[nm(n)] else clips?.firstOrNull { it.first == n }?.second) ?: 0; if (z <= 0) { saves.remove(n); return }
         if (cacheDir.usableSpace < z + 50_000_000) { saves.clear(); Toast.makeText(this, t("Storan penuh", "Storage full"), Toast.LENGTH_SHORT).show(); return }
-        try { val f = whole(n, ".part"); f.delete(); getting = n
+        try { val f = whole(n, ".part"); f.delete(); getting = n; quietGet = false
             part = Chunks(f, z, if (link != null) 8 else 4, Chunks.now()) { o -> tell(JSONObject().put("t", "get").put("n", nm(n)).put("l", if (isLite(n)) 1 else 0).put("o", o).put("m", Chunks.SIZE)) }.also { it.pump(Chunks.now()) } } catch (e: Exception) { stopGet() }
         draw()
     }
@@ -268,8 +289,8 @@ class RecActivity : AppCompatActivity() {
         ParentService.inst?.let { it.onFile = { j -> if (link == null) msg(null, j) } }
         part?.let { if (Chunks.now() - it.lastAt() > 25_000) lost(t("Talian putus", "Connection lost")) else it.pump(Chunks.now()) }
         draw(); dial(); link?.send(JSONObject().put("t", "ping"))
-        if (getting == null) { if (++n % (if (link != null) 5 else 20) == 0 || clips == null) tell(JSONObject().put("t", "list")); nextThumb() }   // on data: ask less often
+        if (getting == null) { if (++n % (if (link != null) 5 else 20) == 0 || !fresh) tell(JSONObject().put("t", "list")); nextThumb() }   // on data: ask less often
         root.postDelayed(this, 1500) } }
-    override fun onStart() { super.onStart(); visible = true; root.post(poll) }
+    override fun onStart() { super.onStart(); visible = true; fresh = false; root.post(poll) }
     override fun onStop() { super.onStop(); visible = false; root.removeCallbacks(poll); ParentService.inst?.onFile = null; link?.close(); link = null; saves.clear(); shut(); stopGet(); asked = null }
 }

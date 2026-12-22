@@ -212,6 +212,10 @@ class LoopTest {
         val g1 = inGallery(); until("save on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Simpan Menangis") } }; until("saved over data", 60) { inGallery() == g1 + 1 }; RecActivity.played = null
         // an unseen recording starts while it is still arriving over data; then all are ticked and deleted
         Clips.slow = 400; until("play on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") } }; until("plays on data", 15) { RecActivity.played?.endsWith("#") == true }; Clips.slow = 0; Thread.sleep(1500); shot("8c-dataplay"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
+        // the baby phone is out of reach: the list is still here
+        ins.uiAutomation.performGlobalAction(1); Thread.sleep(800); ui { c.stopService(Intent(c, ParentService::class.java)) }; until("parent off", 5) { ParentService.inst == null }
+        go(RecActivity::class.java); until("list without the baby phone", 10) { find(ins.uiAutomation.rootInActiveWindow, "Menangis") }; Thread.sleep(800); shot("8e-offline"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800)
+        go(ParentActivity::class.java); until("far again", 60) { ParentService.inst?.on == true }; go(RecActivity::class.java); Thread.sleep(5000)
         until("tick all", 5) { press(ins.uiAutomation.rootInActiveWindow) { it == "Pilih semua" } }; Thread.sleep(500); shot("8d-all"); val cnt = BabyService.inst!!.clips.list().size
         until("delete all", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Padam ($cnt)") }; Thread.sleep(1000); until("sure", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Padam") || pressText(ins.uiAutomation.rootInActiveWindow, "PADAM") }
         until("light copies deleted", 15) { BabyService.inst!!.clips.dir.listFiles()!!.isEmpty() }
