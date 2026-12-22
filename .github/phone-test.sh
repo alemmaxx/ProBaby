@@ -11,3 +11,4 @@ timeout 600 adb shell am instrument -w com.probaby.app.test/androidx.test.runner
 adb pull /sdcard/Android/data/com.probaby.app/files/. shots/
 adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt
 grep -q "^OK (" shots/result.txt
+# real key

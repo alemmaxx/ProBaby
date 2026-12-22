@@ -11,3 +11,4 @@ Telefon lama jadi monitor bayi. WiFi sahaja, tanpa server dan tanpa internet.
 Alat bantuan sahaja, bukan alat perubatan atau keselamatan. Tetap jenguk bayi anda.
 
 `android/probaby-test.keystore` ialah kunci ujian. Untuk jualan, isi Secrets `PB_KEYSTORE_B64` dan `PB_KS_PASS`.
+
