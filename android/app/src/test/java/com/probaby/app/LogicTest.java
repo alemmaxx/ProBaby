@@ -35,6 +35,9 @@ public class LogicTest {
         assertFalse(ever(quiet(1), voice(15, 120, 0.10, 0.6, 0.2, 0.001)));
         assertFalse(ever(quiet(1), voice(15, 200, 0.10, 0.6, 0.2, 0.001)));
     }
+    @Test public void loudTalkNearThePhoneIsIgnored() {
+        for (int s = 0; s < 3; s++) for (double f : new double[]{110, 160, 210}) for (double a : new double[]{0.2, 0.5, 0.9}) if (ever(quiet(s), voice(20, f, a, 0.6, 0.2, 0.001))) throw new AssertionError("talk " + s + " " + f + " " + a);
+    }
     @Test public void fanIsIgnored() { assertFalse(ever(quiet(1), voice(60, 400, 0, 1, 0, 0.03))); assertFalse(ever(quiet(2), voice(60, 400, 0, 1, 0, 0.03))); }
     @Test public void shortCoughIsIgnored() { assertFalse(ever(quiet(1), voice(10, 400, 0.3, 0.4, 20, 0.001))); }
     @Test public void cryOverFanIsHeard() { CryDetector d = quiet(1); ever(d, voice(60, 400, 0, 1, 0, 0.012)); assertTrue(ever(d, voice(8, 420, 0.2, 1.0, 0.5, 0.012))); }
