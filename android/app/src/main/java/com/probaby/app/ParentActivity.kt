@@ -124,7 +124,9 @@ class ParentActivity : AppCompatActivity() {
             item("Data", st(prefs.data)) {
                 if (prefs.data) { s?.data(false); moreSheet() }
                 else if (s?.on != true) Toast.makeText(context, t("Sambung WiFi rumah dulu", "Use home WiFi first"), Toast.LENGTH_LONG).show()
-                else ask(t("Guna data di luar rumah?", "Use data away from home?"), t("Hidupkan", "Turn on")) { s.data(true); moreSheet() } }
+                else if (Pro.started(context) && !Pro.ok(context)) { close(); startActivity(Intent(context, ProActivity::class.java)) }
+                else ask(if (Pro.ok(context)) t("Guna data di luar rumah?", "Use data away from home?") else t("Cuba percuma 3 hari?", "Try free for 3 days?"), t("Hidupkan", "Turn on")) { if (!Pro.paid(this@ParentActivity)) Pro.startTrial(this@ParentActivity); s.data(true); moreSheet() } }
+            item("Pro", if (Pro.paid(context)) t("Aktif", "Active") else "RM${Pro.PRICE}") { close(); startActivity(Intent(context, ProActivity::class.java)) }
             item(t("Uji penggera", "Test alarm"), "") { close(); s?.ring(ParentService.Alarm.TEST) }
             item(t("Tukar telefon", "Change phone"), "") { close(); scanNow() }
         } }
@@ -171,6 +173,7 @@ class ParentActivity : AppCompatActivity() {
             s.on && !video -> t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")
             else -> when (s.trouble) {
+                ParentService.Trouble.PRO -> t("Data perlu Pro", "Data needs Pro")
                 ParentService.Trouble.DATA -> t("Data tidak disokong\nGuna WiFi sama", "Data not supported\nUse the same WiFi")
                 ParentService.Trouble.NO_WIFI -> t("Sambung WiFi dulu", "Connect to WiFi first")
                 ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tiada\nGuna WiFi sama", "Baby phone not found\nUse the same WiFi")

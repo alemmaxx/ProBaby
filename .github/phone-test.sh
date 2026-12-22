@@ -3,12 +3,15 @@ mkdir -p shots
 mkdir -p feed; head -c 3000000 /dev/urandom > feed/new.apk; echo '{"code":999,"file":"new.apk","mb":"3","sha256":"00"}' > feed/version.json; python3 -m http.server 8090 --directory feed >/dev/null 2>&1 &
 adb shell settings put global hide_error_dialogs 1   # the emulator's own launcher sometimes hangs
 adb logcat -c
-npx -y firebase-tools@13 emulators:start --only firestore --project kukusanmy > shots/meet.txt 2>&1 &
-for i in $(seq 60); do curl -s localhost:8080 >/dev/null && break; sleep 2; done
+echo 'TOYYIBPAY_SECRET_KEY=test' > functions/.secret.local; echo 'TOYYIB_URL=http://127.0.0.1:8091' > functions/.env.local
+python3 .github/fake-toyyib.py >/dev/null 2>&1 &
+(cd functions && npm install --no-audit --no-fund --silent)
+npx -y firebase-tools@14 emulators:start --only firestore,functions --project kukusanmy > shots/meet.txt 2>&1 &
+for i in $(seq 90); do grep -q "All emulators ready" shots/meet.txt && break; sleep 2; done
 gradle -p android assembleDebug assembleDebugAndroidTest --no-daemon -q || exit 1
 adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-timeout 780 adb shell am instrument -w com.probaby.app.test/androidx.test.runner.AndroidJUnitRunner | tee shots/result.txt
+timeout 900 adb shell am instrument -w com.probaby.app.test/androidx.test.runner.AndroidJUnitRunner | tee shots/result.txt
 adb pull /sdcard/Android/data/com.probaby.app/files/. shots/
 # the baby phone must go on after the app is swiped away
 P=com.probaby.app

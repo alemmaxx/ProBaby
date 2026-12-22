@@ -1,0 +1,34 @@
+name: Deploy payment server
+
+# Database rules and payment functions for ProBaby only (codebase and database "probaby"); the other apps are not touched.
+on:
+  push:
+    branches: [main]
+    paths: ['functions/**', 'firestore.rules', 'firebase.json', '.github/workflows/deploy.yml']
+  workflow_dispatch: {}
+concurrency: { group: deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env: { HAS_SA: "${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}" }
+    steps:
+      - name: No secret yet
+        if: env.HAS_SA != 'true'
+        run: echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set, nothing deployed."
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Deploy
+        if: env.HAS_SA == 'true'
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"; export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          PID=$(jq -r .project_id "$RUNNER_TEMP/sa.json"); [ "$PID" = kukusanmy ] || { echo "::error::This key is for project $PID, not kukusanmy"; exit 1; }
+          (cd functions && npm install --no-audit --no-fund)
+          npx --yes firebase-tools@14 deploy --project "$PID" --only firestore:probaby,functions:probaby --non-interactive --force
+      - name: Check that it answers
+        if: env.HAS_SA == 'true'
+        run: |
+          for i in 1 2 3 4 5; do A=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"code":"PB-AAAA-AAAA-AAAA","dev":"deploycheck"}' https://asia-southeast1-kukusanmy.cloudfunctions.net/pb_check); echo "$A"; [ "$A" = '{"status":"none"}' ] && exit 0; sleep 10; done; exit 1
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

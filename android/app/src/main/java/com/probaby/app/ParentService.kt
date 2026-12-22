@@ -24,7 +24,7 @@ import java.net.Socket
 class ParentService : Service() {
     companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
     enum class Alarm { CRY, LOST, STOPPED, MIC, BATTERY, MY_BATTERY, TEST }
-    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA }
+    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO }
     private val main = Handler(Looper.getMainLooper())
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
     @Volatile private var run = true; @Volatile private var link: Line? = null; private var peer: Peer? = null
@@ -76,7 +76,8 @@ class ParentService : Service() {
                     link = l; if (!run) l.close(); l.start(); end.await()
                 } else trouble = if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
             }
-            if (run && prefs.data && SystemClock.elapsedRealtime() >= nextFar) far(p)
+            val pro = Pro.ok(this); if (run && prefs.data && !pro) trouble = Trouble.PRO
+            if (run && prefs.data && pro && SystemClock.elapsedRealtime() >= nextFar) far(p)
             if (run) SystemClock.sleep(1500)
         }
     }
@@ -146,7 +147,7 @@ class ParentService : Service() {
     private val tick = object : Runnable { override fun run() {
         if (!run) return
         if (++beats % 2 == 0) tell(JSONObject().put("t", "ping"))
-        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
+        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService)) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
         onChange?.invoke(); main.postDelayed(this, 1000)
     } }

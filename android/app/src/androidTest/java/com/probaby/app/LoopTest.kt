@@ -29,7 +29,7 @@ class LoopTest {
         until("button $label", 10) { look(ins.uiAutomation.rootInActiveWindow) }
     }
     @Test fun wholeNight() {
-        Meet.testHost = "10.0.2.2"; Update.testFeed = "http://10.0.2.2:8090/"
+        Pro.base = "http://10.0.2.2:5001/kukusanmy/asia-southeast1/"; Meet.testHost = "10.0.2.2"; Update.testFeed = "http://10.0.2.2:8090/"
         for (p in listOf("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")) sh("pm grant ${c.packageName} android.permission.$p")
         sh("dumpsys deviceidle whitelist +${c.packageName}"); Thread.sleep(1500)
         go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
@@ -127,7 +127,23 @@ class LoopTest {
 
         // data mode: leave the WiFi path, meet over the internet (a local stand-in for the real database)
         ui { ParentService.inst!!.data(true) }; until("baby data on", 10) { Prefs(c).data }; Thread.sleep(3000)
+        // trial over: data stays shut and says why; paying opens it
+        Pro.testTrial(c, 1000L); assertFalse(Pro.ok(c))
         ui { ParentService.farOnly = true; ParentService.inst!!.hangUp() }
+        until("asks for Pro", 20) { ParentService.inst!!.trouble == ParentService.Trouble.PRO }; assertFalse(ParentService.inst!!.on)
+        fun web(u: String) = java.net.URL(u).readText()
+        go(ProActivity::class.java); Thread.sleep(2000); shot("17-pro")
+        var r1 = ""; val done = java.util.concurrent.CountDownLatch(1); ui { Pro.buy(c, "ujian@contoh.com") { u, e -> r1 = u ?: "err $e"; done.countDown() } }; done.await(60, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(r1, r1.endsWith("/bill1")); val bill = org.json.JSONObject(web("http://10.0.2.2:8091/last"))
+        assertEquals("1200", bill.getString("billAmount")); assertEquals("wiwi8nve", bill.getString("categoryCode")); assertEquals(Pro.waiting(c), bill.getString("billExternalReferenceNo"))
+        Thread.sleep(8000); assertFalse("not paid yet", Pro.paid(c))
+        // a forged "I paid" callback changes nothing
+        try { web(Pro.base + "pb_callback?order_id=" + Pro.waiting(c) + "&status_id=1") } catch (e: Exception) {}; Thread.sleep(6000); assertFalse("forged", Pro.paid(c))
+        web("http://10.0.2.2:8091/pay"); until("Pro active", 30) { Pro.paid(c) }; assertTrue(Pro.code(c).startsWith("PB-")); Thread.sleep(1000); shot("18-pro-on")
+        // other phones: 3 in all, the 4th is refused, a made-up code too
+        fun ask(code: String, dev: String): String { val h = java.net.URL(Pro.base + "pb_check").openConnection() as java.net.HttpURLConnection; h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "application/json"); h.outputStream.use { it.write("{\"code\":\"$code\",\"dev\":\"$dev\"}".toByteArray()) }; return org.json.JSONObject(h.inputStream.readBytes().decodeToString()).getString("status") }
+        assertEquals("paid", ask(Pro.code(c), "phone-two-2")); assertEquals("paid", ask(Pro.code(c), "phone-three")); assertEquals("full", ask(Pro.code(c), "phone-four4")); assertEquals("paid", ask(Pro.code(c), "phone-two-2")); assertEquals("none", ask("PB-AAAA-AAAA-AAAA", "phone-two-2"))
+        c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ui { ParentService.inst!!.ok() }
         until("far connected", 60) { ParentService.inst!!.on && ParentService.inst!!.isFar }
         Thread.sleep(3000); assertFalse("video must wait on data", ParentService.inst!!.watching); shot("8-data")
         ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }

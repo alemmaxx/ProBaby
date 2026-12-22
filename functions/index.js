@@ -1,0 +1,95 @@
+// ProBaby: one-time Pro payment. Every function starts with pb_ so it never clashes with the other apps in this project.
+// No accounts: a paid order IS the Pro code, usable on 3 phones.
+const { onRequest } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { randomInt, createHash } = require('node:crypto');
+
+initializeApp();
+const db = getFirestore('probaby');
+const KEY = defineSecret('TOYYIBPAY_SECRET_KEY'); // the project's existing secret, shared with the other apps
+const REGION = 'asia-southeast1';
+const TOYYIB = process.env.TOYYIB_URL || 'https://toyyibpay.com';
+const CATEGORY = 'wiwi8nve';
+const PRICE = 12;        // RM, once
+const PHONES = 3;
+const FN = `https://${REGION}-${process.env.GCLOUD_PROJECT || 'kukusanmy'}.cloudfunctions.net`;
+const OPT = { region: REGION, maxInstances: 5, memory: '256MiB' };
+
+const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => 'PB-' + [0, 1, 2].map(() => Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).join('')).join('-');
+const okCode = (c) => /^PB(-[A-Z2-9]{4}){3}$/.test(c);
+const okDev = (d) => /^[A-Za-z0-9_-]{8,40}$/.test(d);
+const out = (res, code, body) => res.status(code).json(body);
+
+exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
+  try {
+    if (req.method !== 'POST') return out(res, 405, { error: 'method' });
+    const email = String(req.body?.email || '').trim().toLowerCase(), dev = String(req.body?.dev || '');
+    if (email.length > 100 || !/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/.test(email)) return out(res, 400, { error: 'email' });
+    if (!okDev(dev)) return out(res, 400, { error: 'dev' });
+    // at most 15 bills a day from one internet address
+    const day = new Date().toISOString().slice(0, 10);
+    const who = createHash('sha256').update(`${day}|${req.ip}`).digest('hex').slice(0, 32);
+    const n = await db.runTransaction(async (t) => { const r = db.doc(`limits/${who}`), v = ((await t.get(r)).data()?.n || 0) + 1; t.set(r, { n: v, day }); return v; });
+    if (n > 15) return out(res, 429, { error: 'many' });
+
+    const code = newCode();
+    const body = new URLSearchParams({
+      userSecretKey: KEY.value(), categoryCode: CATEGORY, billName: 'ProBaby Pro', billDescription: `ProBaby Pro sekali bayar. Kod ${code}`,
+      billPriceSetting: '1', billPayorInfo: '1', billAmount: String(PRICE * 100),
+      billReturnUrl: `${FN}/pb_done`, billCallbackUrl: `${FN}/pb_callback`, billExternalReferenceNo: code,
+      billTo: email.split('@')[0].replace(/[^a-z0-9 ]/g, ' ').trim().slice(0, 60) || 'Pelanggan', billEmail: email, billPhone: '0123456789',
+      billContentEmail: `Terima kasih. Kod Pro anda: ${code}. Simpan kod ini. Boleh guna di ${PHONES} telefon.`,
+      billPaymentChannel: '0', billExpiryDays: '3'
+    });
+    const text = await (await fetch(`${TOYYIB}/index.php/api/createBill`, { method: 'POST', body })).text();
+    let bill = null; try { bill = JSON.parse(text)?.[0]?.BillCode; } catch { /* not JSON */ }
+    if (!bill || !/^[A-Za-z0-9]+$/.test(bill)) { console.error('createBill failed:', text.slice(0, 300)); return out(res, 502, { error: 'bill' }); }
+    await db.doc(`orders/${code}`).set({ email, dev, amount: PRICE, billCode: bill, status: 'pending', phones: [], createdAt: FieldValue.serverTimestamp() });
+    return out(res, 200, { code, url: `${TOYYIB}/${bill}` });
+  } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
+});
+
+// Always asks ToyyibPay itself; a callback or return address alone proves nothing.
+async function settle(code) {
+  const ref = db.doc(`orders/${code}`), s = await ref.get();
+  if (!s.exists) return 'none';
+  const o = s.data(); if (o.status === 'paid') return 'paid';
+  let tx = [];
+  try { tx = JSON.parse(await (await fetch(`${TOYYIB}/index.php/api/getBillTransactions`, { method: 'POST', body: new URLSearchParams({ billCode: o.billCode }) })).text()); } catch { return 'pending'; }
+  const paid = Array.isArray(tx) && tx.find((x) => String(x.billpaymentStatus) === '1');
+  if (!paid) return 'pending';
+  await ref.update({ status: 'paid', paidAt: FieldValue.serverTimestamp(), refNo: String(paid.billpaymentInvoiceNo || '') });
+  return 'paid';
+}
+
+exports.pb_check = onRequest(OPT, async (req, res) => {
+  try {
+    if (req.method !== 'POST') return out(res, 405, { error: 'method' });
+    const code = String(req.body?.code || '').trim().toUpperCase(), dev = String(req.body?.dev || '');
+    if (!okCode(code) || !okDev(dev)) return out(res, 200, { status: 'none' });
+    let status = await settle(code);
+    if (status === 'paid') status = await db.runTransaction(async (t) => {
+      const r = db.doc(`orders/${code}`), p = (await t.get(r)).data().phones || [];
+      if (p.includes(dev)) return 'paid';
+      if (p.length >= PHONES) return 'full';
+      t.update(r, { phones: [...p, dev] }); return 'paid';
+    });
+    return out(res, 200, { status });
+  } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
+});
+
+exports.pb_callback = onRequest(OPT, async (req, res) => {
+  try { const c = String(req.body?.order_id || req.query?.order_id || ''); res.status(200).send(okCode(c) ? await settle(c) : 'none'); }
+  catch (e) { console.error(e); res.status(500).send('ERR'); }
+});
+
+exports.pb_done = onRequest(OPT, async (req, res) => {
+  let paid = false; const c = String(req.query?.order_id || '');
+  try { paid = okCode(c) && (await settle(c)) === 'paid'; } catch (e) { console.error(e); }
+  res.set('Cache-Control', 'no-store').status(200).send(`<!DOCTYPE html><html lang="ms"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ProBaby Pro</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#131A2B;color:#FFF3E4;font:18px system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:28px;margin:0 0 8px}p{color:#AAB4CF}b{display:block;font-size:22px;letter-spacing:1px;margin:16px 0;color:#FFC38A}a{display:block;background:#FFC38A;color:#131A2B;padding:16px 28px;border-radius:18px;text-decoration:none;font-weight:600;margin-top:20px}</style>
+<div>${paid ? `<h1>Bayaran berjaya</h1><p>Simpan Kod Pro anda</p><b>${c}</b>` : '<h1>Belum dibayar</h1><p>Baru bayar? Tunggu sekejap di app.</p>'}<a href="probaby://pro">Buka ProBaby</a></div></html>`);
+});

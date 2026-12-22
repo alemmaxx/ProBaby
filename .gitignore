@@ -6,3 +6,7 @@ local.properties
 feed/
 shots/
 *.pfx
+functions/node_modules/
+functions/*.local
+functions/.*.local
+functions/.env*
