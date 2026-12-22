@@ -91,3 +91,6 @@ fun Activity.stayAwake() {
     if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
     try { startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) {}
 }
+
+/* straight to the plan page: pay or type a promo code */
+fun Activity.planChip() = txt(if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else t("★ Plan", "★ Plan"), 14, C.NIGHT, true).apply { background = tapBox(C.LAMP, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = "Plan"; setOnClickListener { startActivity(android.content.Intent(this@planChip, ProActivity::class.java)) } }

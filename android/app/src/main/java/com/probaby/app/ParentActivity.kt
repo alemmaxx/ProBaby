@@ -29,7 +29,7 @@ class ParentActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
-    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private lateinit var adder: View; private lateinit var cam: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -60,7 +60,7 @@ class ParentActivity : AppCompatActivity() {
     }
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
-        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; r.addView(cam, lp(WRAP, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
+        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
@@ -183,6 +183,7 @@ class ParentActivity : AppCompatActivity() {
     private var seen = 0L; private var seenAt = 0L
     private fun refresh() {
         if (!built) return
+        plan.text = if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else "★ Plan"
         val cams = if (empty) prefs.cams() else emptyList(); cam.visibility = if (empty && cams.isEmpty()) View.GONE else View.VISIBLE
         cam.text = (if (empty) t("Pilih kamera", "Choose camera") else camName) + "  ▾"
         adder.visibility = if (empty) View.VISIBLE else View.GONE

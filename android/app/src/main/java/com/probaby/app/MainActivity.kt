@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
         val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
         r.background = Sky(this, true); window.statusBarColor = Sky.TOP; window.navigationBarColor = Sky.CLOUD
         val lang = txt("BM | EN", 14, C.CREAM, true).apply { text = if (p.en) "BM  |  [EN]" else "[BM]  |  EN"; setPadding(dp(14), dp(12), dp(14), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
-        r.addView(lang, lp(WRAP, WRAP).apply { gravity = Gravity.END })
+        r.addView(row().apply { addView(planChip()); addView(View(context), lp(0, 1, 1f)); addView(lang) }, lp(FILL, WRAP))
         r.addView(View(this), lp(1, 0, 0.6f))
         r.addView(icon(R.drawable.ic_fg).apply { imageTintList = null; scaleX = 1.5f; scaleY = 1.5f }, lp(dp(110), dp(110)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         r.addView(txt("ProBaby", 34, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
