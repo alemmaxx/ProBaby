@@ -20,8 +20,8 @@ class BabyService : Service() {
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
     private var server: ServerSocket? = null; private var announce: Net.Announce? = null
     @Volatile private var port = 0; private var servedIp: String? = null
-    private class Client(val link: Link) { var peer: Peer? = null; var video = false; val since = SystemClock.elapsedRealtime() }
-    private val clients = LinkedHashMap<Link, Client>()
+    private class Client(val link: Line) { var peer: Peer? = null; var video = false; val since = SystemClock.elapsedRealtime() }
+    private val clients = LinkedHashMap<Line, Client>(); private var meet: Meet? = null; private val calls = HashSet<Far>()
     val cry = CryDetector()
     @Volatile private var lastPcm = 0L; @Volatile private var lastReal = 0L; private var micSince = 0L
     var checkSilence = true   // the automatic test has no real microphone
@@ -54,7 +54,7 @@ class BabyService : Service() {
         }
         inst = this
         hold = Net.Hold(this) { main.post { serve() } }
-        serve(); main.post(tick)
+        serve(); main.post(tick); meeting()
     }
     override fun onStartCommand(i: Intent?, f: Int, id: Int) = START_NOT_STICKY
 
@@ -83,21 +83,33 @@ class BabyService : Service() {
         }, "pb-serve").apply { isDaemon = true; start() }
     }
 
-    private fun joined(l: Link) {
+    /* wait for the parent on the internet too, if the parent switched data on */
+    private fun meeting() {
+        meet?.stop(); meet = null
+        if (inst !== this || !prefs.data) return
+        meet = Meet(this, prefs.babyKey).also { m -> m.listen { id, sdp ->
+            if (inst !== this || calls.size >= 4) return@listen
+            val f = Far({}, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f) }); calls.add(f)
+            f.answer(sdp, listOf(vTrack, aTrack)) { a -> m.answer(id, a) }
+        } }
+    }
+
+    private fun joined(l: Line) {
         if (inst !== this || l.closed) { l.close(); return }
         if (clients.size >= 4) { l.close(); return }
         if (clients.isEmpty()) { cry.reset(); val now = SystemClock.elapsedRealtime(); micSince = now; lastPcm = now; lastReal = now }
         val c = Client(l); clients[l] = c
-        c.peer = Peer(l, {}, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer() }
+        if (l is Link) c.peer = Peer(l, {}, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer() }
         onChange?.invoke()
     }
-    private fun left(l: Link) { val c = clients.remove(l) ?: return; c.peer?.close(); camera(); onChange?.invoke() }
-    private fun msg(l: Link, j: JSONObject) {
+    private fun left(l: Line) { val c = clients.remove(l) ?: return; c.peer?.close(); camera(); onChange?.invoke() }
+    private fun msg(l: Line, j: JSONObject) {
         val c = clients[l] ?: return
         if (c.peer?.take(j) == true) return
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "data" -> if (prefs.data != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }
             "sens" -> cry.setSensitivity(j.optInt("v", 1))
         }
     }
@@ -137,7 +149,7 @@ class BabyService : Service() {
 
     override fun onDestroy() {
         inst = null; main.removeCallbacksAndMessages(null); Rtc.onPcm = null
-        try { server?.close() } catch (e: Exception) {}; announce?.stop()
+        try { server?.close() } catch (e: Exception) {}; announce?.stop(); meet?.stop(); calls.toList().forEach { it.close() }
         clients.values.toList().forEach { it.link.close(); it.peer?.close() }; clients.clear()
         stopCam(); hold.release(); awake.release()
         onChange?.invoke(); super.onDestroy()

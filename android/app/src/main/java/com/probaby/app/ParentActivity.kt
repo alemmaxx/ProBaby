@@ -29,7 +29,7 @@ class ParentActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn; private lateinit var bSens: IconBtn
-    private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    private lateinit var dataBtn: TextView; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { power() }
     private val scan = registerForActivityResult(ScanContract()) { r ->
@@ -85,8 +85,13 @@ class ParentActivity : AppCompatActivity() {
         add(IconBtn(this, R.drawable.ic_flip, t("Kamera", "Camera")) { ParentService.inst?.flip() })
         bSens = IconBtn(this, R.drawable.ic_ear, "") { ParentService.inst?.sens((prefs.sens + 1) % 3); refresh() }; add(bSens)
         r.addView(a)
-        val b = row(); fun small(s: String, on: () -> Unit) = b.addView(txt(s, 14, C.SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(10)); setOnClickListener { on() } }, lp(0, WRAP, 1f))
+        val b = row(); fun small(s: String, on: () -> Unit) = b.addView(txt(s, 13, C.SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(10)); setOnClickListener { on() } }, lp(0, WRAP, 1f))
         small(t("Uji penggera", "Test alarm")) { ParentService.inst?.ring(ParentService.Alarm.TEST) }
+        small("Data") { val s = ParentService.inst
+            if (prefs.data) { s?.data(false); refresh() }
+            else if (s?.on != true) Toast.makeText(this, t("Sambung di WiFi rumah dulu", "Connect on home WiFi first"), Toast.LENGTH_LONG).show()
+            else ask(t("Guna data bila di luar rumah?", "Use data when away from home?"), t("Hidupkan", "Turn on")) { s.data(true); refresh() } }
+        dataBtn = b.getChildAt(1) as TextView
         small(t("Tukar telefon", "Change phone")) { scanNow() }
         small(t("Henti", "Stop")) { ask(t("Henti mendengar bayi?", "Stop listening to baby?"), t("Henti", "Stop")) { stopService(Intent(this, ParentService::class.java)); ParentService.inst = null; finish() } }
         r.addView(b); f.addView(r, FrameLayout.LayoutParams(FILL, FILL))
@@ -102,9 +107,11 @@ class ParentActivity : AppCompatActivity() {
         if (!built) return
         val s = ParentService.inst
         if (s == null) { status.text = t("Menyambung…", "Connecting…"); return }
+        if (s.on && s.isFar != wasFar) { wasFar = s.isFar; video = !wasFar }
+        dataBtn.text = "Data: " + if (prefs.data) t("Buka", "On") else t("Tutup", "Off"); dataBtn.setTextColor(if (prefs.data) C.MINT else C.SOFT)
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
-        status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) else t("Menyambung…", "Connecting…")
+        status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") else t("Menyambung…", "Connecting…")
         status.setTextColor(if (s.on) C.MINT else C.LAMP)
         bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") else ""
         bat.setTextColor(if (s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)
@@ -115,6 +122,7 @@ class ParentActivity : AppCompatActivity() {
             s.on && !video -> t("Video ditutup\nSuara & amaran masih aktif", "Video off\nSound & alerts still on")
             s.on -> t("Membuka video…", "Opening video…")
             else -> when (s.trouble) {
+                ParentService.Trouble.DATA -> t("Rangkaian ini tidak disokong\nGuna WiFi yang sama", "This network is not supported\nUse the same WiFi")
                 ParentService.Trouble.NO_WIFI -> t("Sambung WiFi dulu", "Connect to WiFi first")
                 ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tak dijumpai\nGuna WiFi yang sama", "Baby phone not found\nUse the same WiFi")
                 ParentService.Trouble.BLOCKED -> t("Buka ProBaby di telefon bayi\n\nMasih gagal? Router mungkin menyekat. Cuba WiFi lain.", "Open ProBaby on the baby phone\n\nStill failing? The router may be blocking it. Try another WiFi.")

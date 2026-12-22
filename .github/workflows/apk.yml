@@ -3,10 +3,10 @@ name: Build APK
 # Tests the app, builds the APK and puts it on the Releases page.
 on:
   push:
-    branches: [main]
-    paths: ['android/**', '.github/workflows/apk.yml']
+    branches: [main, data]
+    paths: ['android/**', '.github/**', 'firestore.rules']
   workflow_dispatch: {}
-concurrency: { group: apk, cancel-in-progress: true }
+concurrency: { group: "apk-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: write }
 
 jobs:
@@ -23,6 +23,7 @@ jobs:
         run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "PB_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; fi
       - name: Test and build
         env:
+          PB_TRIAL: ${{ github.ref_name == 'data' && '1' || '0' }}
           PB_VERSION_CODE: ${{ github.run_number }}
           PB_KS_PASS: ${{ secrets.PB_KS_PASS }}
           PB_KEY_ALIAS: ${{ secrets.PB_KEY_ALIAS }}
@@ -51,11 +52,11 @@ jobs:
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash .github/phone-test.sh
-      - name: Keep the pictures (branch "ci")
+      - name: Keep the pictures (branch "ci", or "ci-data")
         if: always()
         run: |
-          cd shots && git init -q -b ci && git config user.name ci && git config user.email ci@users.noreply.github.com
-          git add . && git commit -qm "Test pictures" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci
+          cd shots && git init -q -b out && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add . && git commit -qm "Test pictures" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "out:refs/heads/${{ github.ref_name == 'data' && 'ci-data' || 'ci' }}"
 
   release:
     needs: [build, phone-test]
@@ -67,4 +68,10 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           mv app-release.apk ProBaby.apk
+          if [ "${{ github.ref_name }}" = data ]; then
+            mv ProBaby.apk ProBaby-Data.apk; R="${{ github.repository }}"
+            gh release delete data-test -R "$R" --yes --cleanup-tag 2>/dev/null || true
+            gh release create data-test ProBaby-Data.apk -R "$R" --target "${{ github.sha }}" --prerelease --title "ProBaby Data (ujian)" --notes "Versi ujian mod data"
+            exit 0
+          fi
           gh release create "v0.1.${{ github.run_number }}" ProBaby.apk -R "${{ github.repository }}" --target "${{ github.sha }}" --latest --title "ProBaby 0.1.${{ github.run_number }}" --notes "Android 8+"

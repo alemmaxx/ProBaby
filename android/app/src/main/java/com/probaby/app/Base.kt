@@ -29,6 +29,8 @@ class Prefs(c: Context) {
     var front get() = p.getBoolean("front", false); set(v) { p.edit().putBoolean("front", v).apply() }
     /* parent phone: the baby phone it is paired with */
     var pair: Pair? get() = Pair.parse(p.getString("pair", "") ?: ""); set(v) { p.edit().putString("pair", v?.text() ?: "").apply() }
+    /* also connect over the internet when away from home */
+    var data get() = p.getBoolean("data", false); set(v) { p.edit().putBoolean("data", v).apply() }
     var sens get() = p.getInt("sens", 1); set(v) { p.edit().putInt("sens", v).apply() }
     var sound get() = p.getBoolean("sound", true); set(v) { p.edit().putBoolean("sound", v).apply() }
 }

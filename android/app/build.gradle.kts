@@ -12,6 +12,10 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.probaby.app"
+        // the test version of the data mode installs next to the WiFi version
+        val trial = System.getenv("PB_TRIAL") == "1"
+        if (trial) applicationIdSuffix = ".data"
+        manifestPlaceholders["label"] = if (trial) "ProBaby Data" else "ProBaby"
         minSdk = 26
         targetSdk = 34
         versionCode = env("PB_VERSION_CODE", "1").toInt()
@@ -41,6 +45,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("io.getstream:stream-webrtc-android:1.1.1")
+    implementation("com.google.firebase:firebase-firestore:25.1.1")   // meeting place for the data mode
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")

@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // One small room per baby phone. The name is secret (from the QR), the notes inside are locked.
+    match /rooms/{room} {
+      function note(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
+      allow get: if room.matches('^[0-9a-f]{40}$');
+      allow create, update: if room.matches('^[0-9a-f]{40}$')
+        && request.resource.data.keys().hasOnly(['o', 'oi', 'a', 'ai', 'at'])
+        && request.resource.data.at == request.time
+        && note(request.resource.data, 'o', 30000) && note(request.resource.data, 'a', 30000)
+        && note(request.resource.data, 'oi', 40) && note(request.resource.data, 'ai', 40);
+    }
+  }
+}

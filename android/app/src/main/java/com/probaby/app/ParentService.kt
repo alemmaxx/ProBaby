@@ -22,12 +22,12 @@ import java.net.Socket
 
 /* Runs on the parent's phone: plays the baby's sound and rings when something needs attention */
 class ParentService : Service() {
-    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
+    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
     enum class Alarm { CRY, LOST, MIC, BATTERY, MY_BATTERY, TEST }
-    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED }
+    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA }
     private val main = Handler(Looper.getMainLooper())
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
-    @Volatile private var run = true; @Volatile private var link: Link? = null; private var peer: Peer? = null
+    @Volatile private var run = true; @Volatile private var link: Line? = null; private var peer: Peer? = null
     var on = false; private set                // picture and sound are flowing
     private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
     @Volatile var trouble = Trouble.NONE; private set
@@ -61,7 +61,7 @@ class ParentService : Service() {
         while (run) {
             val p = prefs.pair ?: break
             val ip = Net.wifiIp()
-            if (ip == null) trouble = Trouble.NO_WIFI else {
+            if (farOnly) {} else if (ip == null) trouble = Trouble.NO_WIFI else {
                 var s = dial(p.ip, p.port)
                 if (s == null && run) Net.find(this, p.id)?.let { (h, pt) -> s = dial(h, pt); if (s != null && (h != p.ip || pt != p.port) && prefs.pair?.id == p.id) prefs.pair = p.copy(ip = h, port = pt) }
                 val sock = s
@@ -72,8 +72,25 @@ class ParentService : Service() {
                     link = l; if (!run) l.close(); l.start(); end.await()
                 } else trouble = if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
             }
+            if (run && prefs.data) far(p)
             if (run) SystemClock.sleep(1500)
         }
+    }
+    /* over the internet, until it breaks or the home WiFi is back */
+    private fun far(p: Pair) {
+        val end = java.util.concurrent.CountDownLatch(1); val meet = Meet(this, p.key); var up = false
+        main.post {
+            if (!run) { end.countDown(); return@post }
+            val f = Far({ tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
+            link = f; val id = Wire.random(12)
+            f.offer { sdp -> meet.ask(id, sdp) { a -> f.accept(a) } }
+        }
+        while (!end.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!run) break
+            if (!farOnly && Net.wifiIp() != null) dial(p.ip, p.port)?.let { s -> try { s.close() } catch (e: Exception) {}; link?.close() }
+        }
+        main.post { meet.stop() }
+        if (!up && run) trouble = Trouble.DATA
     }
     private fun dial(ip: String, port: Int): Socket? { val s = Socket(); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
 
@@ -81,18 +98,27 @@ class ParentService : Service() {
         if (l.closed || !run) return
         peer?.close(); audio = null
         peer = Peer(l, { tr ->
-            if (tr is VideoTrack) tr.addSink(video)
-            if (tr is AudioTrack) { audio = tr; applySound() }
-        }, { ok -> if (ok) { on = true; wasOn = true; if (alarm == Alarm.LOST) ok(); quietUntil.remove(Alarm.LOST); status() } else l.close() })
-        tell(JSONObject().put("t", "sens").put("v", prefs.sens)); tell(JSONObject().put("t", "video").put("on", watching))
+            track(tr)
+        }, { ok -> if (ok) live() else l.close() })
+        hello()
     }
-    private fun ended(l: Link) {
+    private fun track(tr: org.webrtc.MediaStreamTrack) { if (tr is VideoTrack) tr.addSink(video); if (tr is AudioTrack) { audio = tr; applySound() } }
+    private fun hello() {
+        if (isFar) watching = false        // on data the video starts only when asked for
+        tell(JSONObject().put("t", "sens").put("v", prefs.sens)); tell(JSONObject().put("t", "video").put("on", watching))
+        if (prefs.data) tell(JSONObject().put("t", "data").put("on", true))
+    }
+    fun hangUp() { link?.close() }
+    val isFar get() = link is Far
+    private fun live() { on = true; wasOn = true; if (alarm == Alarm.LOST) ok(); quietUntil.remove(Alarm.LOST); status() }
+    fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
+    private fun ended(l: Line) {
         if (link !== l) return
         link = null; peer?.close(); peer = null; audio = null; level = 0
         if (on) downSince = SystemClock.elapsedRealtime()
         on = false; status()
     }
-    private fun msg(l: Link, j: JSONObject) {
+    private fun msg(l: Line, j: JSONObject) {
         if (link !== l || peer?.take(j) == true || j.optString("t") != "st") return
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         if (j.optBoolean("cry")) ring(Alarm.CRY)
@@ -105,7 +131,7 @@ class ParentService : Service() {
     private val tick = object : Runnable { override fun run() {
         if (!run) return
         if (++beats % 2 == 0) tell(JSONObject().put("t", "ping"))
-        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > LOST_MS) ring(Alarm.LOST)
+        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
         onChange?.invoke(); main.postDelayed(this, 1000)
     } }
@@ -151,7 +177,7 @@ class ParentService : Service() {
         Alarm.MIC -> t("Mikrofon bayi bermasalah", "Baby microphone problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
         Alarm.MY_BATTERY -> t("Bateri telefon ini lemah", "This phone's battery is low"); Alarm.TEST -> t("Ujian penggera", "Alarm test")
     }
-    private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
+    private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") + (if (isFar) " · Data" else "") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
 
     override fun onDestroy() {
         run = false; inst = null; main.removeCallbacksAndMessages(null); ok()

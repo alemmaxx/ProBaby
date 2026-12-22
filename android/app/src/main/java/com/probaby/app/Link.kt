@@ -9,10 +9,10 @@ import java.util.concurrent.Executors
 /* One locked line between the two phones: carries the video set-up, commands and the constant "I am alive" messages.
    Silence for 8 seconds means the line is dead. */
 class Link(private val sock: Socket, private val server: Boolean, private val key: ByteArray,
-           private val onReady: (Link) -> Unit, private val onMsg: (Link, JSONObject) -> Unit, private val onEnd: (Link) -> Unit) {
+           private val onReady: (Link) -> Unit, private val onMsg: (Link, JSONObject) -> Unit, private val onEnd: (Link) -> Unit) : Line {
     private val out = Executors.newSingleThreadExecutor()
     private var wire: Wire? = null
-    @Volatile var closed = false; private set
+    @Volatile override var closed = false; private set
 
     fun start() = Thread({ run() }, "pb-link").apply { isDaemon = true; start() }
 
@@ -44,10 +44,10 @@ class Link(private val sock: Socket, private val server: Boolean, private val ke
         while (true) { val c = i.read(); if (c < 0) return null; if (c == 10) return b.toString("UTF-8"); if (b.size() >= max) return null; b.write(c) }
     }
 
-    fun send(j: JSONObject) {
+    override fun send(j: JSONObject) {
         if (closed) return
         try { out.execute { try { raw((wire ?: return@execute).seal(j.toString())) } catch (e: Exception) { close() } } } catch (e: Exception) {}
     }
 
-    fun close() { if (closed) return; closed = true; try { sock.close() } catch (e: Exception) {}; out.shutdownNow() }
+    override fun close() { if (closed) return; closed = true; try { sock.close() } catch (e: Exception) {}; out.shutdownNow() }
 }

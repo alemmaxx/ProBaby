@@ -22,6 +22,7 @@ class LoopTest {
     private fun sh(s: String) = ins.uiAutomation.executeShellCommand(s).close()
 
     @Test fun wholeNight() {
+        Meet.testHost = "10.0.2.2"
         for (p in listOf("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")) sh("pm grant ${c.packageName} android.permission.$p")
         sh("dumpsys deviceidle whitelist +${c.packageName}"); Thread.sleep(1500)
         go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
@@ -58,6 +59,18 @@ class LoopTest {
         assertNull(ParentService.inst!!.alarm)
         val f0 = ParentService.inst!!.video.frames; until("video again", 25) { ParentService.inst!!.video.frames > f0 + 10 }
         shot("7-back")
+
+        // data mode: leave the WiFi path, meet over the internet (a local stand-in for the real database)
+        ui { ParentService.inst!!.data(true) }; until("baby data on", 10) { Prefs(c).data }; Thread.sleep(3000)
+        ui { ParentService.farOnly = true; ParentService.inst!!.hangUp() }
+        until("far connected", 60) { ParentService.inst!!.on && ParentService.inst!!.isFar }
+        Thread.sleep(3000); assertFalse("video must wait on data", ParentService.inst!!.watching); shot("8-data")
+        ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        val calm = ParentService.inst!!.alarm; if (calm == null) until("cry alarm on data", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY || BabyService.inst!!.cry.isCrying() }
+        ui { ParentService.inst!!.ok(); ParentService.inst!!.watching = true }
+        val f1 = ParentService.inst!!.video.frames; until("video on data", 25) { ParentService.inst!!.video.frames > f1 + 10 }
+        // home again: back to WiFi by itself
+        ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")
         ui { c.stopService(Intent(c, ParentService::class.java)); c.stopService(Intent(c, BabyService::class.java)) }
         Thread.sleep(2000); assertNull(ParentService.inst)
     }
