@@ -217,7 +217,7 @@ class ParentActivity : AppCompatActivity() {
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.getBooleanExtra("zone", false)) pickZone() }
 
-    private var seen = 0L; private var seenAt = 0L
+    private var seen = 0L; private var seenAt = 0L; private var revived = 0L
     private fun refresh() {
         if (!built) return
         plan.text = if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else "★ Plan"
@@ -226,7 +226,10 @@ class ParentActivity : AppCompatActivity() {
         adder.visibility = if (empty) View.VISIBLE else View.GONE
         if (empty) { status.text = t("Belum ada kamera", "No camera yet"); status.setTextColor(C.LAMP); bVideo.set(false); bSound.set(false); view?.visibility = View.INVISIBLE; return }
         val s = ParentService.inst
-        if (s == null) { status.text = t("Menyambung…", "Connecting…"); return }
+        if (s == null) { status.text = t("Menyambung…", "Connecting…"); alarm.visibility = View.GONE; bat.text = ""
+            // the listening service was closed while this page stayed: start it again
+            val now = android.os.SystemClock.elapsedRealtime(); if (visible && !isFinishing && now - revived > 5000) { if (revived > 0) begin(false); revived = now }; return }
+        revived = 0
         if (s.on && s.isFar != wasFar) { wasFar = s.isFar; video = !wasFar }
         bTalk.set(s.talking, if (s.locked) t("Tamat", "End") else t("Cakap", "Talk")); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
         // on data the video closes by itself after 2 minutes
