@@ -33,12 +33,12 @@ class MainActivity : AppCompatActivity() {
         r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { startActivity(Intent(this, ParentActivity::class.java)) }, lp(FILL, WRAP, t = dp(14)))
         fresh?.let { n ->
             lateinit var b: android.widget.TextView
-            b = big(t("Versi baru · Kemas kini", "New version · Update") + " (${n.mb} MB)", C.MINT, C.NIGHT) { if (!busy) { busy = true
+            b = big(t("Kemas kini", "Update") + " (${n.mb} MB)", C.MINT, C.NIGHT) { if (!busy) { busy = true
                 Update.get(this, n, { p -> b.text = t("Memuat turun…", "Downloading…") + " $p%" }, { ok -> busy = false; b.text = if (ok) t("Tekan Install", "Tap Install") else t("Gagal · Cuba lagi", "Failed · Try again") }) } }
             r.addView(b, lp(FILL, WRAP, t = dp(18)))
         }
         r.addView(View(this), lp(1, 0, 1f))
-        r.addView(txt(t("Alat bantuan sahaja. Tetap jenguk bayi anda.", "A helper only. Keep checking on your baby."), 13, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
+        r.addView(txt(t("Tetap jenguk bayi anda", "Keep checking on your baby"), 13, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         setContentView(r)
     }

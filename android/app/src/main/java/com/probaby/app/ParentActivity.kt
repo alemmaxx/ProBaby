@@ -45,13 +45,13 @@ class ParentActivity : AppCompatActivity() {
         if (prefs.pair == null) welcome() else begin(false)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else if (built) moveTaskToBack(true) else finish() } })
     }
-    private fun scanNow() = scan.launch(ScanOptions().setCaptureActivity(ScanActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true).setPrompt(t("Imbas QR pada telefon bayi", "Scan the QR on the baby phone")))
+    private fun scanNow() = scan.launch(ScanOptions().setCaptureActivity(ScanActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true).setPrompt(t("Imbas QR telefon bayi", "Scan baby phone QR")))
 
     private fun welcome() = setContentView(col().apply {
         setPadding(dp(26), dp(26), dp(26), dp(26)); gravity = Gravity.CENTER
         addView(icon(R.drawable.ic_qr, C.LAMP), lp(dp(84), dp(84)))
         addView(txt(t("Sambung telefon bayi", "Connect the baby phone"), 24, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(22)))
-        val steps = t("1. Dua-dua telefon guna WiFi sama\n2. Di telefon bayi, pilih Bayi\n3. Imbas QR yang keluar", "1. Put both phones on the same WiFi\n2. On the baby phone, choose Baby\n3. Scan the QR it shows")
+        val steps = t("1. Guna WiFi sama\n2. Telefon kedua: pilih Bayi\n3. Imbas QR", "1. Use the same WiFi\n2. Second phone: choose Baby\n3. Scan the QR")
         addView(txt(steps, 16, C.SOFT).apply { setLineSpacing(dp(8).toFloat(), 1f) }, lp(WRAP, WRAP, t = dp(18)))
         addView(big(t("Imbas QR", "Scan QR"), C.LAMP, C.NIGHT) { scanNow() }, lp(FILL, WRAP, t = dp(30)))
     })
@@ -79,10 +79,10 @@ class ParentActivity : AppCompatActivity() {
         bTalk = IconBtn(this, R.drawable.ic_mic, t("Cakap", "Talk")) {}
         bTalk.setOnTouchListener { v, e -> when (e.action) {
             android.view.MotionEvent.ACTION_DOWN -> { v.isPressed = true; if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != 0) mic.launch(Manifest.permission.RECORD_AUDIO) else { ParentService.inst?.talk(true); refresh() } }
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false; if (ParentService.inst?.talking != true && e.action == android.view.MotionEvent.ACTION_UP) Toast.makeText(this, t("Tekan lama untuk cakap", "Hold to talk"), Toast.LENGTH_SHORT).show(); ParentService.inst?.talk(false); refresh() } }; true }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false; if (ParentService.inst?.talking != true && e.action == android.view.MotionEvent.ACTION_UP) Toast.makeText(this, t("Tekan & tahan", "Hold to talk"), Toast.LENGTH_SHORT).show(); ParentService.inst?.talk(false); refresh() } }; true }
         bLight = IconBtn(this, R.drawable.ic_lamp, t("Lampu", "Light")) { val s = ParentService.inst
-            if (s?.light == -1) Toast.makeText(this, t("Telefon bayi tiada lampu", "The baby phone has no light"), Toast.LENGTH_SHORT).show()
-            else if (s?.light == 1) { s.light(false); refresh() } else ask(t("Jangan hala lampu ke mata bayi", "Never point the light at the baby's eyes"), t("Hidupkan", "Turn on")) { s?.light(true); refresh() } }
+            if (s?.light == -1) Toast.makeText(this, t("Tiada lampu", "No light"), Toast.LENGTH_SHORT).show()
+            else if (s?.light == 1) { s.light(false); refresh() } else ask(t("Jangan hala ke mata bayi", "Keep away from baby's eyes"), t("Hidupkan", "Turn on")) { s?.light(true); refresh() } }
         bSleep = IconBtn(this, R.drawable.ic_note, t("Bunyi tidur", "Sleep")) { sleepSheet() }
         bRec = IconBtn(this, R.drawable.ic_rec, t("Rakaman", "Record")) { startActivity(Intent(this, RecActivity::class.java)) }
         line(bVideo, bSound, bTalk, bLight)
@@ -112,19 +112,19 @@ class ParentActivity : AppCompatActivity() {
             for (k in 1..4) item(SoundPlayer.name(k), if (s.sound == k) t("Main", "Playing") else "") { s.sleep(if (s.sound == k) 0 else k); sleepSheet() }
             chips(listOf(t("Perlahan", "Soft"), t("Sederhana", "Medium"), t("Kuat", "Loud")), prefs.sndVol) { prefs.sndVol = it; if (s.sound > 0) s.sleep(s.sound); sleepSheet() }
             val m = listOf(15, 30, 60, 0); chips(listOf("15 min", "30 min", "60 min", t("Terus", "No end")), m.indexOf(prefs.sndMin)) { prefs.sndMin = m[it]; if (s.sound > 0) s.sleep(s.sound); sleepSheet() }
-            addView(txt(t("Letak telefon 2 meter dari bayi", "Keep the phone 2 metres from the baby"), 13, C.SOFT), lp(FILL, WRAP, t = dp(12)))
+            addView(txt(t("Jarak 2 meter dari bayi", "Keep 2 m from baby"), 13, C.SOFT), lp(FILL, WRAP, t = dp(12)))
         } }
     private fun moreSheet() { val s = ParentService.inst; fun st(b: Boolean) = if (b) t("Hidup", "On") else t("Tutup", "Off")
         fun need(f: (ParentService) -> Unit) { if (s?.on == true) f(s) else Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show() }
         open(t("Lagi", "More")) {
-            item(t("Mod Sejuk", "Cool mode"), st(s?.cool == true)) { need { if (it.cool) { it.cool(false); moreSheet() } else ask(t("Video lebih kecil. Kamera rakaman hidup hanya bila bayi menangis.", "Smaller video. The recording camera wakes only when the baby cries."), t("Hidupkan", "Turn on")) { it.cool(true); moreSheet() } } }
+            item(t("Mod Sejuk", "Cool mode"), st(s?.cool == true)) { need { if (it.cool) { it.cool(false); moreSheet() } else ask(t("Video kecil. Rakam bila menangis sahaja.", "Small video. Records crying only."), t("Hidupkan", "Turn on")) { it.cool(true); moreSheet() } } }
             item(t("Kepekaan", "Sensitivity"), arrayOf(t("Rendah", "Low"), t("Sederhana", "Medium"), t("Tinggi", "High"))[prefs.sens]) { s?.sens((prefs.sens + 1) % 3); moreSheet() }
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
             item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
             item("Data", st(prefs.data)) {
                 if (prefs.data) { s?.data(false); moreSheet() }
-                else if (s?.on != true) Toast.makeText(context, t("Sambung di WiFi rumah dulu", "Connect on home WiFi first"), Toast.LENGTH_LONG).show()
-                else ask(t("Guna data bila di luar rumah?", "Use data when away from home?"), t("Hidupkan", "Turn on")) { s.data(true); moreSheet() } }
+                else if (s?.on != true) Toast.makeText(context, t("Sambung WiFi rumah dulu", "Use home WiFi first"), Toast.LENGTH_LONG).show()
+                else ask(t("Guna data di luar rumah?", "Use data away from home?"), t("Hidupkan", "Turn on")) { s.data(true); moreSheet() } }
             item(t("Uji penggera", "Test alarm"), "") { close(); s?.ring(ParentService.Alarm.TEST) }
             item(t("Tukar telefon", "Change phone"), "") { close(); scanNow() }
         } }
@@ -168,13 +168,13 @@ class ParentActivity : AppCompatActivity() {
         val live = s.on && video && now - seenAt < 4000
         cover.visibility = if (live) View.GONE else View.VISIBLE
         cover.text = when {
-            s.on && !video -> t("Video ditutup\nSuara & amaran masih aktif", "Video off\nSound & alerts still on")
+            s.on && !video -> t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")
             else -> when (s.trouble) {
-                ParentService.Trouble.DATA -> t("Rangkaian ini tidak disokong\nGuna WiFi yang sama", "This network is not supported\nUse the same WiFi")
+                ParentService.Trouble.DATA -> t("Data tidak disokong\nGuna WiFi sama", "Data not supported\nUse the same WiFi")
                 ParentService.Trouble.NO_WIFI -> t("Sambung WiFi dulu", "Connect to WiFi first")
-                ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tak dijumpai\nGuna WiFi yang sama", "Baby phone not found\nUse the same WiFi")
-                ParentService.Trouble.BLOCKED -> t("Buka ProBaby di telefon bayi\n\nMasih gagal? Router mungkin menyekat. Cuba WiFi lain.", "Open ProBaby on the baby phone\n\nStill failing? The router may be blocking it. Try another WiFi.")
+                ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tiada\nGuna WiFi sama", "Baby phone not found\nUse the same WiFi")
+                ParentService.Trouble.BLOCKED -> t("Buka ProBaby di telefon bayi\nMasih gagal? Cuba WiFi lain", "Open ProBaby on baby phone\nStill failing? Try another WiFi")
                 else -> t("Mencari telefon bayi…", "Looking for the baby phone…")
             }
         }

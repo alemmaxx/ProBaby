@@ -20,7 +20,7 @@ object Notes {
         .setContentTitle("ProBaby").setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open(c, a))
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).build()
     fun again(c: Context): Notification = NotificationCompat.Builder(c, "alert").setSmallIcon(R.drawable.ic_bell)
-        .setContentTitle(t("Kamera bayi terhenti", "Baby camera stopped")).setContentText(t("Sentuh untuk sambung semula", "Tap to start again")).setPriority(NotificationCompat.PRIORITY_MAX)
+        .setContentTitle(t("Kamera bayi terhenti", "Baby camera stopped")).setContentText(t("Sentuh untuk sambung", "Tap to resume")).setPriority(NotificationCompat.PRIORITY_MAX)
         .setAutoCancel(true).setContentIntent(open(c, BabyActivity::class.java)).build()
     fun alert(c: Context, text: String): Notification = NotificationCompat.Builder(c, "alert").setSmallIcon(R.drawable.ic_bell)
         .setContentTitle(text).setContentText("ProBaby").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)

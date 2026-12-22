@@ -33,7 +33,7 @@ class LoopTest {
         for (p in listOf("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")) sh("pm grant ${c.packageName} android.permission.$p")
         sh("dumpsys deviceidle whitelist +${c.packageName}"); Thread.sleep(1500)
         go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
-        until("update button", 10) { pressText(ins.uiAutomation.rootInActiveWindow, "Versi baru · Kemas kini (3 MB)") }
+        until("update button", 10) { pressText(ins.uiAutomation.rootInActiveWindow, "Kemas kini (3 MB)") }
         until("damaged file refused", 20) { find(ins.uiAutomation.rootInActiveWindow, "Gagal · Cuba lagi") }; assertFalse(File(c.cacheDir, "update/ProBaby.apk").exists())
         go(ParentActivity::class.java); shot("2-pair")
         go(BabyActivity::class.java)
@@ -106,7 +106,7 @@ class LoopTest {
         // sleep sound, light answer, cry log
         tap("Bunyi tidur"); tap("Lagu tidur"); until("lullaby", 5) { BabyService.inst!!.sound.kind == 4 }; shot("14-sleep"); tap("Lagu tidur"); until("quiet", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(500)
         ui { ParentService.inst!!.light(true) }; Thread.sleep(1500); ui { ParentService.inst!!.light(false) }; until("light off", 5) { !BabyService.inst!!.lit }
-        go(LogActivity::class.java); until("log", 10) { (ParentService.inst!!.log?.length() ?: 0) > 0 }; shot("15-log")
+        go(LogActivity::class.java); until("log", 10) { (ParentService.inst!!.log?.length() ?: 0) > 0 }; Thread.sleep(2500); shot("15-log")
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(1500)
         tap("Lagi"); shot("16-more")
         // cool mode: small video still arrives; the recording camera sleeps until a cry, then records

@@ -41,7 +41,7 @@ class BabyActivity : AppCompatActivity() {
     }
     private fun denied() = setContentView(col().apply {
         gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), 0)
-        addView(txt(t("Benarkan kamera & mikrofon", "Allow camera & microphone"), 20, C.CREAM, true).apply { gravity = Gravity.CENTER })
+        addView(txt(t("Benarkan kamera & mik", "Allow camera & mic"), 20, C.CREAM, true).apply { gravity = Gravity.CENTER })
         addView(big(t("Buka Tetapan", "Open Settings"), C.LAMP, C.NIGHT) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, lp(FILL, WRAP, t = dp(22)))
     })
 
@@ -62,7 +62,7 @@ class BabyActivity : AppCompatActivity() {
         stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         qr = ImageView(this)
         qrBox = col().apply { gravity = Gravity.CENTER; background = box(Color.WHITE, 20); setPadding(dp(8), dp(8), dp(8), dp(12))
-            addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas dengan telefon ibu bapa", "Scan with the parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER }) }
+            addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas di main phone", "Scan on parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER }) }
         stage.addView(qrBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         val bar = row(); fun add(v: View) = bar.addView(v, lp(0, WRAP, 1f, l = dp(4), r = dp(4)))
         add(IconBtn(this, R.drawable.ic_flip, t("Kamera", "Camera")) { BabyService.inst?.flip() })
@@ -71,7 +71,7 @@ class BabyActivity : AppCompatActivity() {
         add(IconBtn(this, R.drawable.ic_stop, t("Henti", "Stop")) { stop() })
         r.addView(bar); f.addView(r, FrameLayout.LayoutParams(FILL, FILL))
         dark = col().apply { gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true; setOnClickListener { wake() }
-            addView(icon(R.drawable.ic_moon, 0xFF5A4630.toInt()), lp(dp(40), dp(40))) ; addView(txt(t("Aktif · sentuh untuk buka", "On · tap to open"), 13, 0xFF5A5A66.toInt()), lp(WRAP, WRAP, t = dp(12))) }
+            addView(icon(R.drawable.ic_moon, 0xFF5A4630.toInt()), lp(dp(40), dp(40))) ; addView(txt(t("Aktif · sentuh", "On · tap"), 13, 0xFF5A5A66.toInt()), lp(WRAP, WRAP, t = dp(12))) }
         f.addView(dark, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
@@ -86,7 +86,7 @@ class BabyActivity : AppCompatActivity() {
         status.setTextColor(if (code == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
         if (s.recState == "WRITING") status.append(t(" · Merakam", " · Recording"))
         val (b, ch) = battery(this)
-        hint.text = if (!ch) t("Bateri $b% · Pasang pengecas", "Battery $b% · Plug in the charger") else if (n > 0 && android.os.SystemClock.elapsedRealtime() / 6000 % 2 == 0L) t("Boleh tutup app, kamera kekal aktif", "You can close the app, the camera stays on") else t("Jauhkan telefon & wayar dari bayi", "Keep phone & cable away from baby")
+        hint.text = if (!ch) t("Bateri $b% · Cas", "Battery $b% · Charge") else if (n > 0 && android.os.SystemClock.elapsedRealtime() / 6000 % 2 == 0L) t("App boleh ditutup", "App can be closed") else t("Jauhkan wayar dari bayi", "Keep cable away from baby")
         hint.setTextColor(if (!ch) C.LAMP else C.SOFT)
         if (code != null && code != shown) { shown = code; qr.setImageBitmap(qrImage(code, dp(230))) }
         qrBox.visibility = if (showQr && code != null) View.VISIBLE else View.GONE; qrBtn.set(showQr)
@@ -96,7 +96,7 @@ class BabyActivity : AppCompatActivity() {
     private fun bright(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
     private fun sleep() { dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
     private fun wake() { dim = false; dark.visibility = View.GONE; view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000); refresh() }
-    private fun stop() { ask(t("Hentikan telefon bayi?", "Stop the baby phone?"), t("Henti", "Stop")) { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
+    private fun stop() { ask(t("Henti kamera?", "Stop camera?"), t("Henti", "Stop")) { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
     override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
     override fun onStop() { super.onStop(); visible = false; BabyService.inst?.wantPreview = false }
     override fun onDestroy() { main.removeCallbacksAndMessages(null); BabyService.inst?.preview?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }

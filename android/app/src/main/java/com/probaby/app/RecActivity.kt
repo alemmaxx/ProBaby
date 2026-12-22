@@ -32,7 +32,7 @@ class RecActivity : AppCompatActivity() {
         super.onCreate(b); Lang.en = Prefs(this).en
         root = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(16), dp(18), 0) }
         r.addView(txt(t("Rakaman", "Recordings"), 24, C.CREAM, true))
-        r.addView(txt(t("Penggera hanya untuk suara bayi", "Only the baby's voice rings the alarm"), 14, C.SOFT), lp(FILL, WRAP, t = dp(2), b = dp(12)))
+        r.addView(txt(t("Penggera: suara bayi sahaja", "Alarm: baby's voice only"), 14, C.SOFT), lp(FILL, WRAP, t = dp(2), b = dp(12)))
         modes = row(); r.addView(modes, lp(FILL, WRAP)); sizes = row(); r.addView(sizes, lp(FILL, WRAP, t = dp(8)))
         zone = txt(t("Pilih kawasan katil", "Choose the bed area"), 15, C.LAMP, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD, 14); minHeight = dp(48); setOnClickListener { startActivity(Intent(this@RecActivity, ParentActivity::class.java).putExtra("zone", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }
         r.addView(zone, lp(FILL, WRAP, t = dp(8)))
@@ -53,14 +53,14 @@ class RecActivity : AppCompatActivity() {
             sizes.visibility = if (m == 0) View.GONE else View.VISIBLE; zone.visibility = if (m == 2 && s?.cool != true) View.VISIBLE else View.GONE
         }
         val c = clips
-        val st = when (s?.recState ?: "") { "WRITING" -> t("Sedang merakam", "Recording now"); "FULL" -> t("Storan telefon bayi penuh", "Baby phone storage is full"); "HOT" -> t("Berhenti sebentar, telefon bayi panas", "Paused, baby phone is hot"); else -> "" }
+        val st = when (s?.recState ?: "") { "WRITING" -> t("Sedang merakam", "Recording now"); "FULL" -> t("Storan penuh", "Storage full"); "HOT" -> t("Panas · rakaman berhenti", "Hot · recording paused"); else -> "" }
         info.text = when {
             getting != null -> t("Memuat turun…", "Loading…") + " " + pct + "%"
             s == null || !s.on -> t("Tidak bersambung", "Not connected")
-            s.isFar -> t("Tonton rakaman di WiFi rumah", "Watch recordings on home WiFi")
+            s.isFar -> t("WiFi rumah sahaja", "Home WiFi only")
             c == null -> t("Membuka…", "Opening…")
             st.isNotEmpty() -> st
-            m == 2 && s.cool -> t("Mod Sejuk: gerak tidak dirakam", "Cool mode: movement is not recorded")
+            m == 2 && s.cool -> t("Mod Sejuk · gerak tidak dirakam", "Cool mode · no movement")
             c.isEmpty() -> t("Belum ada rakaman", "No recordings yet")
             else -> "${c.size} " + t("rakaman", "recordings")
         }
@@ -115,7 +115,7 @@ class RecActivity : AppCompatActivity() {
         val p = col().apply { setBackgroundColor(C.NIGHT); setPadding(dp(14), dp(14), dp(14), dp(14)); isClickable = true; addView(box, lp(FILL, 0, 1f)) }
         box.addView(v, FrameLayout.LayoutParams(FILL, WRAP, Gravity.CENTER))
         val b = row(); fun add(i: Int, s: String, f: () -> Unit) = b.addView(IconBtn(this, i, s, f), lp(0, WRAP, 1f, l = dp(4), r = dp(4)))
-        add(R.drawable.ic_star, if (Clips.kept(n)) t("Lepas", "Unkeep") else t("Simpan", "Keep")) { link?.send(JSONObject().put("t", "keep").put("n", n)); Toast.makeText(this, if (Clips.kept(n)) t("Boleh dipadam automatik", "May be removed automatically") else t("Tidak akan dipadam", "Will not be removed"), Toast.LENGTH_SHORT).show(); shut() }
+        add(R.drawable.ic_star, if (Clips.kept(n)) t("Lepas", "Unkeep") else t("Simpan", "Keep")) { link?.send(JSONObject().put("t", "keep").put("n", n)); Toast.makeText(this, if (Clips.kept(n)) t("Auto padam", "Auto delete") else t("Tidak akan dipadam", "Will not be removed"), Toast.LENGTH_SHORT).show(); shut() }
         add(R.drawable.ic_stop, t("Padam", "Delete")) { ask(t("Padam rakaman ini?", "Delete this recording?"), t("Padam", "Delete")) { link?.send(JSONObject().put("t", "del").put("n", n)); shut() } }
         add(R.drawable.ic_moon, t("Tutup", "Close")) { shut() }
         p.addView(b, lp(FILL, WRAP, t = dp(12))); root.addView(p, FrameLayout.LayoutParams(FILL, FILL)); player = p

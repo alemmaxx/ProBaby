@@ -205,7 +205,7 @@ class ParentService : Service() {
     fun alarmText(a: Alarm) = when (a) {
         Alarm.CRY -> t("Bayi menangis", "Baby is crying"); Alarm.LOST -> t("Sambungan terputus", "Connection lost")
         Alarm.STOPPED -> t("Telefon bayi ditutup", "Baby phone was stopped")
-        Alarm.MIC -> t("Mikrofon bayi bermasalah", "Baby microphone problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
+        Alarm.MIC -> t("Mikrofon bayi rosak?", "Baby mic problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
         Alarm.MY_BATTERY -> t("Bateri telefon ini lemah", "This phone's battery is low"); Alarm.TEST -> t("Ujian penggera", "Alarm test")
     }
     private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") + (if (isFar) " · Data" else "") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
