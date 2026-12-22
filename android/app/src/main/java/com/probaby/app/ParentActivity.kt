@@ -179,7 +179,6 @@ class ParentActivity : AppCompatActivity() {
             }
         }
         bVideo.set(video); bSound.set(prefs.sound)
-        bSens.set(false, arrayOf(t("Rendah", "Low"), t("Sederhana", "Medium"), t("Tinggi", "High"))[prefs.sens])
         val a = s.alarm; if (a != null) close(); alarm.visibility = if (a == null) View.GONE else View.VISIBLE; if (a != null) alarmText.text = s.alarmText(a)
         if (a != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // the big alarm must sit above the video

@@ -40,7 +40,7 @@ public final class CryDetector {
         if (hits[at]) count--;
         hits[at] = hit; if (hit) count++;
         at = (at + 1) % WIN; if (seen < WIN) seen++;
-        if (!crying && count >= WIN * 0.4) crying = true; else if (crying && count < WIN * 0.12) crying = false;
+        if (!crying && count >= WIN * (own ? 0.55 : 0.4)) crying = true; else if (crying && count < WIN * 0.12) crying = false;
     }
 
     /* strong repeat at 250-700 Hz: not an overtone of a lower (adult) voice, not a low hum or heartbeat,
