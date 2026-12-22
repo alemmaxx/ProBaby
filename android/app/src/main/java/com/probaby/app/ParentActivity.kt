@@ -140,6 +140,8 @@ class ParentActivity : AppCompatActivity() {
     private fun sleepSheet() { val s = ParentService.inst; val now = if (s?.on == true) s.sound else 0
         open(t("Bunyi tidur", "Sleep sound")) {
             for (k in 1..4) item(SoundPlayer.name(k), if (now == k) t("Main", "Playing") else "") { ready { it.sleep(if (now == k) 0 else k); sleepSheet() } }
+            item(t("Lagu saya", "My songs"), if (now == 5) (s?.song ?: "").substringBeforeLast('.').take(18) else "+") { close(); startActivity(Intent(context, SongsActivity::class.java)) }
+            if (now == 5) item(t("Tutup lagu", "Stop song"), "") { ready { it.sleep(0); sleepSheet() } }
             chips(listOf(t("Perlahan", "Soft"), t("Sederhana", "Medium"), t("Kuat", "Loud")), prefs.sndVol) { prefs.sndVol = it; if (now > 0) s?.sleep(now); sleepSheet() }
             val m = listOf(15, 30, 60, 0); chips(listOf("15 min", "30 min", "60 min", t("Terus", "No end")), m.indexOf(prefs.sndMin)) { prefs.sndMin = m[it]; if (now > 0) s?.sleep(now); sleepSheet() }
             addView(txt(t("Jarak 2 meter dari bayi", "Keep 2 m from baby"), 13, C.SOFT), lp(FILL, WRAP, t = dp(12)))

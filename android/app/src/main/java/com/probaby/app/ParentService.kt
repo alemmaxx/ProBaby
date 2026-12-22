@@ -33,6 +33,7 @@ class ParentService : Service() {
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
     var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set
+    var song = ""; private set
     private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
     var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set; private var named: Line? = null
     @Volatile private var nextFar = 0L; private var farFails = 0
@@ -134,7 +135,7 @@ class ParentService : Service() {
         if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
         if (j.optString("t") == "log") { log = j.optJSONArray("a"); return }
         if (j.optString("t") != "st") return
-        cool = j.optBoolean("cl"); heat = j.optInt("tp"); sound = j.optInt("sn"); light = j.optInt("lt", -1)
+        cool = j.optBoolean("cl"); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
@@ -166,7 +167,8 @@ class ParentService : Service() {
     }
     fun cool(v: Boolean) { cool = v; tell(JSONObject().put("t", "cool").put("on", v)) }
     fun light(v: Boolean) { light = if (v) 1 else 0; tell(JSONObject().put("t", "light").put("on", v)) }
-    fun sleep(k: Int) { sound = k; tell(JSONObject().put("t", "sound").put("k", k).put("v", prefs.sndVol).put("m", prefs.sndMin)) }
+    fun play(n: String) { sound = 5; song = n; tell(JSONObject().put("t", "sound").put("k", 5).put("n", n).put("v", prefs.sndVol).put("m", prefs.sndMin)) }
+    fun sleep(k: Int) { if (k == 5) { play(song); return }; sound = k; tell(JSONObject().put("t", "sound").put("k", k).put("v", prefs.sndVol).put("m", prefs.sndMin)) }
     fun askLog() { tell(JSONObject().put("t", "log")) }
     fun rec(m: Int, gb: Int) { recMode = m; recGb = gb; tell(JSONObject().put("t", "rec").put("m", m).put("gb", gb)) }
     fun area(z: String) { zone = z; tell(JSONObject().put("t", "zone").put("z", z)) }

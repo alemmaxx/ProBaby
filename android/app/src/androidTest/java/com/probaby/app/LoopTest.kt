@@ -81,7 +81,7 @@ class LoopTest {
         val real = Prefs(c).pair!!; val gone = Pair("goneCam1", Wire.random(16), "10.0.2.99", 47815); Prefs(c).pair = gone; Prefs(c).name(gone.id, "Bilik lama", true); Prefs(c).pair = real
         assertEquals(2, Prefs(c).cams().size); assertTrue(Prefs(c).cams().any { it.pair.id == real.id && !it.name.startsWith("Kamera") }); val rn = Prefs(c).cams().first { it.pair.id == real.id }.name
         tap("Pilih kamera"); until("list shows both", 20) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") && find(ins.uiAutomation.rootInActiveWindow, "○ Tak online") }; shot("4b-cams")
-        tap("Bilik lama"); until("confirm", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Tukar") }; until("other camera chosen", 15) { Prefs(c).pair?.id == gone.id && ParentService.inst?.on == false }; Thread.sleep(1500)
+        tap("Bilik lama"); until("confirm", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Tukar") || pressText(ins.uiAutomation.rootInActiveWindow, "TUKAR") }; until("other camera chosen", 15) { Prefs(c).pair?.id == gone.id && ParentService.inst?.on == false }; Thread.sleep(1500)
         tap("Pilih kamera"); until("real one seen online from the list", 25) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") }; tap(rn); until("back without a scan", 40) { ParentService.inst?.on == true }
         assertTrue(Finder.wifi(c, real)); assertFalse("wrong key is not online", Finder.wifi(c, real.copy(key = Wire.random(16))))
         ui { Prefs(c).forget(gone.id) }; assertEquals(1, Prefs(c).cams().size)
@@ -118,6 +118,15 @@ class LoopTest {
         assertTrue("voice $idle -> ${h1 - h0}", h1 - h0 > idle + 50); Thread.sleep(1500); val h2 = heard(); Thread.sleep(1500); assertTrue("mic closed", heard() - h2 < 20); assertFalse(BabyService.inst!!.talking)
         // sleep sound, light answer, cry log
         tap("Bunyi tidur"); tap("Lagu tidur"); until("lullaby", 5) { BabyService.inst!!.sound.kind == 4 }; shot("14-sleep"); tap("Lagu tidur"); until("quiet", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(500)
+        // the parent's own song: sent to the baby phone, plays there, can be removed
+        val wav = File(c.cacheDir, "Lagu Ujian.wav"); wav.outputStream().use { o -> val n = 44100 * 2 * 20; val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN); h.put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(44100).putInt(88200).putShort(2).putShort(16).put("data".toByteArray()).putInt(n); o.write(h.array())
+            val b = java.nio.ByteBuffer.allocate(n).order(java.nio.ByteOrder.LITTLE_ENDIAN); for (i in 0 until n / 2) b.putShort((3000 * Math.sin(i * 0.2)).toInt().toShort()); o.write(b.array()) }
+        SongsActivity.testPick = wav; tap("Bunyi tidur"); tap("Lagu saya"); until("song page ready", 20) { find(ins.uiAutomation.rootInActiveWindow, "Belum ada lagu") }
+        until("add", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "+ Tambah lagu") }; until("song arrived", 40) { BabyService.inst!!.songs.file("Lagu Ujian.wav") != null }
+        assertArrayEquals(wav.readBytes(), BabyService.inst!!.songs.file("Lagu Ujian.wav")!!.readBytes()); Thread.sleep(1500); tap("Lagu Ujian.wav"); until("song plays", 10) { BabyService.inst!!.sound.kind == 5 }; Thread.sleep(3000); assertEquals("still playing", 5, BabyService.inst!!.sound.kind); shot("14b-songs")
+        tap("Lagu Ujian.wav"); until("song stops", 10) { BabyService.inst!!.sound.kind == 0 }
+        val sg = BabyService.inst!!.songs; val evil = sg.answer(org.json.JSONObject().put("t", "sput").put("n", "../../shared_prefs/pb.xml").put("z", 3).put("o", 0).put("d", "AAAA"))!!; assertFalse(evil.optString("done").contains("/")); assertTrue(sg.list().all { it.parentFile!!.name == "songs" })
+        assertEquals("big", sg.answer(org.json.JSONObject().put("t", "sput").put("n", "x").put("z", 90_000_000).put("o", 0).put("d", "AAAA"))!!.optString("w")); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1500)
         ui { ParentService.inst!!.light(true) }; Thread.sleep(1500); ui { ParentService.inst!!.light(false) }; until("light off", 5) { !BabyService.inst!!.lit }
         go(LogActivity::class.java); until("log", 10) { (ParentService.inst!!.log?.length() ?: 0) > 0 }; Thread.sleep(2500); shot("15-log")
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(1500)

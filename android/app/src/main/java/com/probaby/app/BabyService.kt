@@ -23,7 +23,7 @@ class BabyService : Service() {
     private class Client(val link: Line) { var peer: Peer? = null; var video = false; val since = SystemClock.elapsedRealtime() }
     private val clients = LinkedHashMap<Line, Client>(); private var meet: Meet? = null; private val calls = HashSet<Far>()
     val cry = CryDetector(); val motion = MotionDetector(); private val motionTap = MotionTap(motion)
-    lateinit var clips: Clips; private set; lateinit var recorder: Recorder; private set
+    lateinit var songs: Songs; private set; lateinit var clips: Clips; private set; lateinit var recorder: Recorder; private set
     private var mic: RoomMic? = null; private var hot = false; private var beat = 0
     lateinit var sound: SoundPlayer; private set; lateinit var log: CryLog; private set
     private var light = false; private var lightEnd = 0L; @Volatile private var talkEnd = 0L; private var lastCry = -1_000_000L
@@ -59,7 +59,7 @@ class BabyService : Service() {
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.factory.createVideoSource(false); vTrack = Rtc.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
-        clips = Clips(this); recorder = Recorder(clips); recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
+        songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
         Rtc.onPcm = { a, n1, r, c ->
             val now = SystemClock.elapsedRealtime(); lastPcm = now
             if (!checkSilence || a.any { it.toInt() != 0 }) lastReal = now
@@ -101,7 +101,7 @@ class BabyService : Service() {
             while (!s.isClosed) try {
                 val c = s.accept()
                 if (open.incrementAndGet() > 8) { open.decrementAndGet(); c.close(); continue }
-                Link(c, true, key, { l, hi -> if (hi.optString("r") != "file") main.post { joined(l) } else files.add(l) }, { l, j -> if (l in files) clips.answer(j)?.let { l.send(it) } else main.post { msg(l, j) } }, { l -> files.remove(l); open.decrementAndGet(); main.post { left(l) } }).start()
+                Link(c, true, key, { l, hi -> if (hi.optString("r") != "file") main.post { joined(l) } else files.add(l) }, { l, j -> if (l in files) (songs.answer(j) ?: clips.answer(j))?.let { l.send(it) } else main.post { msg(l, j) } }, { l -> files.remove(l); open.decrementAndGet(); main.post { left(l) } }).start()
             } catch (e: Exception) { SystemClock.sleep(100) }
         }, "pb-serve").apply { isDaemon = true; start() }
     }
@@ -137,7 +137,7 @@ class BabyService : Service() {
             "cool" -> { prefs.cool = j.optBoolean("on"); recorder.small = prefs.cool; motion.reset(); restartCam(); recording() }
             "light" -> light(j.optBoolean("on"))
             "talk" -> { talkEnd = SystemClock.elapsedRealtime() + if (j.optBoolean("on")) 60_000 else 800; if (j.optBoolean("on")) SoundPlayer.audible(this) }
-            "sound" -> { val k = j.optInt("k").coerceIn(0, 4); cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); sound.play(k, j.optInt("m")) }
+            "sound" -> { val f = songs.file(j.optString("n")); val k = j.optInt("k").let { if (it == 5 && f == null) 0 else it.coerceIn(0, 5) }; cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); if (k == 5) sound.play(f!!, j.optInt("m")) else sound.play(k, j.optInt("m")) }
             "log" -> l.send(JSONObject().put("t", "log").put("a", log.json()))
             "zone" -> { prefs.zone = j.optString("z"); applyZone() }
             "data" -> if ((meet != null) != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }
@@ -179,7 +179,7 @@ class BabyService : Service() {
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)

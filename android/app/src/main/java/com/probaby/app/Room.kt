@@ -28,6 +28,22 @@ import java.util.Locale
 class SoundPlayer(private val c: Context, private val done: () -> Unit) {
     @Volatile var kind = 0; private set
     @Volatile var vol = 1; @Volatile private var until = Long.MAX_VALUE; private var gen = 0
+    /* a song file added by the parent, over and over */
+    @Volatile var song = ""; private set
+    @Synchronized fun play(f: java.io.File, minutes: Int) {
+        until = if (minutes <= 0) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
+        if (kind == 5 && song == f.name) return
+        kind = 5; song = f.name; val my = ++gen; audible(c)
+        Thread({
+            val m = android.media.MediaPlayer()
+            try {
+                m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                m.setDataSource(f.path); m.isLooping = true; m.prepare(); m.setVolume(0f, 0f); m.start(); var g = 0f
+                while (gen == my) { val left = until - android.os.SystemClock.elapsedRealtime(); if (left <= 0) break
+                    val want = floatArrayOf(0.08f, 0.22f, 0.6f)[vol.coerceIn(0, 2)] * minOf(1f, left / 30_000f); g += (want - g).coerceIn(-0.04f, 0.015f); m.setVolume(g, g); Thread.sleep(150) }
+            } catch (e: Exception) {} finally { try { m.release() } catch (e: Exception) {}; finish(my) }
+        }, "pb-song").start()
+    }
     @Synchronized fun play(k: Int, minutes: Int) {
         until = if (minutes <= 0) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
         if (k == kind) return
