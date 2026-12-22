@@ -27,7 +27,7 @@ class BabyActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
-    private lateinit var qrBox: LinearLayout
+    private lateinit var qrBox: LinearLayout; private lateinit var noWifi: View
     private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
     private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (granted()) begin() else denied() }
@@ -63,6 +63,11 @@ class BabyActivity : AppCompatActivity() {
         qr = ImageView(this)
         qrBox = col().apply { gravity = Gravity.CENTER; background = box(Color.WHITE, 20); setPadding(dp(8), dp(8), dp(8), dp(12))
             addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas di main phone", "Scan on parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER }) }
+        noWifi = col().apply { gravity = Gravity.CENTER; background = box(0xFF252B52.toInt(), 22); setPadding(dp(26), 0, dp(26), 0); visibility = View.GONE; isClickable = true
+            addView(txt(t("Tiada WiFi", "No WiFi"), 26, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
+            addView(txt(t("QR keluar bila WiFi hidup", "The QR shows when WiFi is on"), 16, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
+            addView(big(t("Buka WiFi", "Open WiFi"), C.LAMP, C.NIGHT) { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (e: Exception) {} }, lp(FILL, WRAP, t = dp(20))) }
+        stage.addView(noWifi, FrameLayout.LayoutParams(FILL, FILL))
         stage.addView(qrBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         val bar = row(); fun add(v: View) = bar.addView(v, lp(0, WRAP, 1f, l = dp(4), r = dp(4)))
         add(IconBtn(this, R.drawable.ic_flip, t("Kamera", "Camera")) { BabyService.inst?.flip() })
@@ -89,6 +94,7 @@ class BabyActivity : AppCompatActivity() {
         hint.text = if (!ch) t("Bateri $b% · Cas", "Battery $b% · Charge") else if (n > 0 && android.os.SystemClock.elapsedRealtime() / 6000 % 2 == 0L) t("App boleh ditutup", "App can be closed") else t("Jauhkan wayar dari bayi", "Keep cable away from baby")
         hint.setTextColor(if (!ch) C.LAMP else C.SOFT)
         if (code != null && code != shown) { shown = code; qr.setImageBitmap(qrImage(code, dp(230))) }
+        noWifi.visibility = if (code == null && n == 0) View.VISIBLE else View.GONE
         qrBox.visibility = if (showQr && code != null) View.VISIBLE else View.GONE; qrBtn.set(showQr)
     }
     private var visible = false

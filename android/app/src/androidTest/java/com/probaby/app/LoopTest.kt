@@ -43,6 +43,8 @@ class LoopTest {
         BabyService.inst!!.checkSilence = false
         until("wifi address", 40) { BabyService.inst!!.qr() != null }
         Thread.sleep(2500); shot("3-baby")
+        sh("svc wifi disable"); until("says no wifi", 20) { find(ins.uiAutomation.rootInActiveWindow, "Buka WiFi") }; shot("3b-nowifi")
+        sh("svc wifi enable"); until("qr comes back by itself", 60) { BabyService.inst!!.qr() != null && !find(ins.uiAutomation.rootInActiveWindow, "Buka WiFi") }; Thread.sleep(2000)
         Prefs(c).pair = Pair.parse(BabyService.inst!!.qr()!!)!!
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         until("connected", 30) { ParentService.inst?.on == true }
