@@ -109,7 +109,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
-            "data" -> if (prefs.data != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }
+            "data" -> if ((meet != null) != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }
             "sens" -> cry.setSensitivity(j.optInt("v", 1))
         }
     }

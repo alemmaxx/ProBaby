@@ -60,6 +60,10 @@ class LoopTest {
         val f0 = ParentService.inst!!.video.frames; until("video again", 25) { ParentService.inst!!.video.frames > f0 + 10 }
         shot("7-back")
 
+        // a short WiFi break, the baby phone stays on
+        ui { ParentService.inst!!.hangUp() }; until("dropped", 5) { !ParentService.inst!!.on }; until("rejoined", 30) { ParentService.inst!!.on }
+        val f2 = ParentService.inst!!.video.frames; until("video after a break", 25) { ParentService.inst!!.video.frames > f2 + 10 }
+
         // data mode: leave the WiFi path, meet over the internet (a local stand-in for the real database)
         ui { ParentService.inst!!.data(true) }; until("baby data on", 10) { Prefs(c).data }; Thread.sleep(3000)
         ui { ParentService.farOnly = true; ParentService.inst!!.hangUp() }
