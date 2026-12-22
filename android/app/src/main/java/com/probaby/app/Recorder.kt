@@ -1,0 +1,172 @@
+package com.probaby.app
+
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.view.Surface
+import org.webrtc.EglBase
+import org.webrtc.EglRenderer
+import org.webrtc.GlRectDrawer
+import org.webrtc.VideoFrame
+import org.webrtc.VideoSink
+import java.io.File
+import java.nio.ByteBuffer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/* Always keeps the last seconds in memory, so a recording starts 10 seconds BEFORE the cry.
+   Only writes to the phone when something happens (or all the time, if chosen). */
+class Recorder(private val clips: Clips) : VideoSink {
+    companion object { var CRY_TAIL = 60_000L; var MOVE_TAIL = 15_000L; var MAX = 180_000_000L; private const val BEFORE = 10_000_000L }
+    enum class State { OFF, READY, WRITING, FULL }
+    @Volatile var state = State.OFF; private set
+    private class Pkt(val video: Boolean, val data: ByteArray, val pts: Long, val flags: Int) { val key get() = video && flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 }
+    private val th = HandlerThread("pb-rec").apply { start() }; private val h = Handler(th.looper)
+    private val ring = ArrayDeque<Pkt>()
+    @Volatile private var on = false; @Volatile private var paint: EglRenderer? = null; @Volatile private var wide = false; @Volatile private var making = false
+    private var venc: MediaCodec? = null; private var surf: Surface? = null; private var vFmt: MediaFormat? = null; private var gen = 0
+    private var aenc: MediaCodec? = null; private var aFmt: MediaFormat? = null; private var aRate = 0; private var aBase = 0L; private var aCount = 0L; private var aLast = 0L
+    private var mux: MediaMuxer? = null; private var file: File? = null; private var vt = -1; private var at = -1; private var t0 = 0L; private var lv = -1L; private var la = -1L
+    private var hadCry = false; private var hadMove = false; private var stamp = ""
+    private var lastCry = Long.MIN_VALUE / 2; private var lastMove = Long.MIN_VALUE / 2; private var fullUntil = 0L
+
+    fun start() { if (on) return; on = true; state = State.READY }
+    fun stop() { if (!on) return; on = false; h.post { finish(); dropVideo(); dropAudio(); ring.clear(); state = State.OFF } }
+    fun close() { stop(); h.post { th.quitSafely() } }
+
+    /* ---- picture ---- */
+    override fun onFrame(f: VideoFrame) {
+        if (!on) return
+        val w = f.rotatedWidth > f.rotatedHeight
+        if (paint == null || w != wide) { if (!making) { making = true; h.post { if (on) try { finish(); dropVideo(); ring.clear(); makeVideo(w) } catch (e: Exception) { dropVideo() }; h.postDelayed({ making = false }, if (paint == null) 5000 else 0) } }; return }
+        paint?.onFrame(f)
+    }
+    private fun makeVideo(w: Boolean) {
+        val m = MediaCodec.createEncoderByType("video/avc"); venc = m; val my = ++gen
+        val f = MediaFormat.createVideoFormat("video/avc", if (w) 1280 else 720, if (w) 720 else 1280).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, 1_000_000); setInteger(MediaFormat.KEY_FRAME_RATE, 15); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2) }
+        m.setCallback(object : MediaCodec.Callback() {
+            override fun onInputBufferAvailable(c: MediaCodec, i: Int) {}
+            override fun onOutputFormatChanged(c: MediaCodec, x: MediaFormat) { if (my == gen) vFmt = x }
+            override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { if (my == gen) { finish(); dropVideo(); ring.clear() } }
+            override fun onOutputBufferAvailable(c: MediaCodec, i: Int, b: MediaCodec.BufferInfo) {
+                if (my != gen) return
+                try { val o = c.getOutputBuffer(i)
+                    if (o != null && b.size > 0 && b.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { o.position(b.offset); val d = ByteArray(b.size); o.get(d); put(Pkt(true, d, b.presentationTimeUs, b.flags)) }
+                    c.releaseOutputBuffer(i, false) } catch (e: IllegalStateException) {}
+            }
+        }, h)
+        m.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val s = m.createInputSurface(); surf = s; m.start()
+        val r = EglRenderer("pb-rec"); r.init(Rtc.egl.eglBaseContext, EglBase.CONFIG_RECORDABLE, GlRectDrawer()); r.createEglSurface(s)
+        wide = w; paint = r
+    }
+    private fun dropVideo() {
+        gen++; val r = paint; paint = null; vFmt = null
+        try { r?.release() } catch (e: Exception) {}; try { venc?.stop() } catch (e: Exception) {}; try { venc?.release() } catch (e: Exception) {}; try { surf?.release() } catch (e: Exception) {}
+        venc = null; surf = null
+    }
+
+    /* ---- sound ---- */
+    fun pcm(a: ShortArray, n: Int, rate: Int, ch: Int) {
+        if (!on) return
+        val m = if (ch == 1) a.copyOf(n) else ShortArray(n / ch) { a[it * ch] }; val now = System.nanoTime() / 1000
+        h.post { if (on) try { sound(m, rate, now) } catch (e: Exception) { dropAudio() } }
+    }
+    private fun sound(m: ShortArray, rate: Int, now: Long) {
+        if (rate != aRate) { finish(); dropAudio(); aRate = rate }
+        val c = aenc ?: MediaCodec.createEncoderByType("audio/mp4a-latm").also { x ->
+            x.configure(MediaFormat.createAudioFormat("audio/mp4a-latm", rate, 1).apply { setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC); setInteger(MediaFormat.KEY_BIT_RATE, 64_000); setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            x.start(); aenc = x; aBase = 0 }
+        val start = now - m.size * 1_000_000L / rate; var pts = aBase + aCount * 1_000_000L / rate
+        if (aBase == 0L || kotlin.math.abs(pts - start) > 200_000) { aBase = maxOf(start, aLast + 1000); aCount = 0; pts = aBase }   // a gap in the sound: catch up
+        val i = c.dequeueInputBuffer(5000)
+        if (i >= 0) { val b = c.getInputBuffer(i)!!; b.clear(); val k = minOf(m.size, b.capacity() / 2); b.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().put(m, 0, k); c.queueInputBuffer(i, 0, k * 2, pts, 0); aCount += k; aLast = pts }
+        val inf = MediaCodec.BufferInfo()
+        while (true) {
+            val o = c.dequeueOutputBuffer(inf, 0)
+            if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { aFmt = c.outputFormat; continue }
+            if (o < 0) break
+            val b = c.getOutputBuffer(o)!!
+            if (inf.size > 0 && inf.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { b.position(inf.offset); val d = ByteArray(inf.size); b.get(d); put(Pkt(false, d, inf.presentationTimeUs, 0)) }
+            c.releaseOutputBuffer(o, false)
+        }
+    }
+    private fun dropAudio() { try { aenc?.stop() } catch (e: Exception) {}; try { aenc?.release() } catch (e: Exception) {}; aenc = null; aFmt = null; aRate = 0; ring.removeAll { !it.video } }
+
+    /* ---- file ---- */
+    private fun put(p: Pkt) {
+        ring.addLast(p); while (ring.isNotEmpty() && p.pts - ring.first().pts > BEFORE + 4_000_000L) ring.removeFirst()
+        if (mux != null) { if (p.key && p.pts - t0 > MAX) { finish(); begin(p.pts) } else write(p) }
+    }
+    /* called about 3 times a second. mode: 1 sound, 2 sound + movement, 3 always */
+    fun tick(mode: Int, limit: Long, cry: Boolean, move: Boolean) { h.post {
+        if (!on) return@post
+        val now = SystemClock.elapsedRealtime(); if (cry) lastCry = now; if (move) lastMove = now
+        val want = mode == 3 || (mode >= 1 && now - lastCry < CRY_TAIL) || (mode == 2 && now - lastMove < MOVE_TAIL)
+        lim = limit
+        if (want && mux == null && now > fullUntil) begin((ring.lastOrNull { it.video }?.pts ?: return@post) - BEFORE)
+        if (!want && mux != null) finish()
+        if (mux != null) { hadCry = hadCry || cry; hadMove = hadMove || move }
+        state = if (mux != null) State.WRITING else if (now < fullUntil) State.FULL else State.READY
+    } }
+    private var lim = 5_000_000_000L
+    private fun begin(from: Long) {
+        val vf = vFmt ?: return
+        val k = ring.lastOrNull { it.key && it.pts <= from } ?: ring.firstOrNull { it.key } ?: return
+        if (!clips.room(lim)) { fullUntil = SystemClock.elapsedRealtime() + 60_000; return }
+        val start = Date(System.currentTimeMillis() - (ring.last().pts - k.pts) / 1000)
+        stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(start)
+        val f = File(clips.dir, "$stamp.part")
+        try {
+            val m = MediaMuxer(f.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            vt = m.addTrack(vf); at = aFmt?.let { m.addTrack(it) } ?: -1; m.start(); mux = m; file = f; t0 = k.pts; lv = -1; la = -1; hadCry = false; hadMove = false
+            val i = ring.indexOf(k); for (x in i until ring.size) write(ring[x])
+        } catch (e: Exception) { mux = null; f.delete(); fullUntil = SystemClock.elapsedRealtime() + 10_000 }
+    }
+    private fun write(p: Pkt) {
+        val m = mux ?: return; val t = p.pts - t0; if (t < 0 || (!p.video && at < 0)) return
+        if (t <= (if (p.video) lv else la)) return
+        try { m.writeSampleData(if (p.video) vt else at, ByteBuffer.wrap(p.data), MediaCodec.BufferInfo().apply { set(0, p.data.size, t, p.flags) }); if (p.video) lv = t else la = t }
+        catch (e: Exception) { finish(); fullUntil = SystemClock.elapsedRealtime() + 10_000 }
+    }
+    private fun finish() {
+        val m = mux ?: return; mux = null; val f = file!!
+        val good = try { m.stop(); true } catch (e: Exception) { false }; try { m.release() } catch (e: Exception) {}
+        if (good && lv > 1_000_000) f.renameTo(File(clips.dir, "$stamp-${if (hadCry) "cry" else if (hadMove) "move" else "all"}.mp4")) else f.delete()
+    }
+}
+
+/* Listens with the microphone while no parent phone is connected (the connection does it otherwise) */
+class RoomMic(private val out: (ShortArray, Int, Int, Int) -> Unit) {
+    @Volatile private var run = true
+    private val t = Thread({
+        try {
+            val r = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, 48000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(19200, android.media.AudioRecord.getMinBufferSize(48000, 16, 2) * 2))
+            try { r.startRecording(); val b = ShortArray(960); while (run) { val n = r.read(b, 0, b.size); if (n > 0) out(b.copyOf(n), n, 48000, 1) else if (n < 0) break } } finally { try { r.stop() } catch (e: Exception) {}; r.release() }
+        } catch (e: SecurityException) {} catch (e: Exception) {}
+    }, "pb-mic").apply { start() }
+    fun stop() { run = false; try { t.join(500) } catch (e: Exception) {} }
+}
+
+/* Small grey pictures for the movement check */
+class MotionTap(val m: MotionDetector) : VideoSink {
+    @Volatile var on = false; private var last = 0L
+    override fun onFrame(f: VideoFrame) {
+        val now = SystemClock.elapsedRealtime(); if (!on || now - last < 400) return
+        last = now; val S = MotionDetector.S
+        try {
+            val s = f.buffer.cropAndScale(0, 0, f.buffer.width, f.buffer.height, S, S); val i = s.toI420(); s.release(); i ?: return
+            val y = i.dataY; val st = i.strideY; val g = ByteArray(S * S)
+            for (r in 0 until S) for (c in 0 until S) { val v = y.get(r * st + c)
+                when (f.rotation) { 90 -> g[c * S + (S - 1 - r)] = v; 180 -> g[(S - 1 - r) * S + (S - 1 - c)] = v; 270 -> g[(S - 1 - c) * S + r] = v; else -> g[r * S + c] = v } }
+            i.release(); m.feed(g)
+        } catch (e: Exception) {}
+    }
+}

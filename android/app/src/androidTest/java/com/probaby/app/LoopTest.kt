@@ -21,6 +21,8 @@ class LoopTest {
     private fun go(a: Class<*>) = c.startActivity(Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     private fun sh(s: String) = ins.uiAutomation.executeShellCommand(s).close()
 
+    private fun press(n: android.view.accessibility.AccessibilityNodeInfo?, f: (String) -> Boolean): Boolean { n ?: return false; if (n.isClickable && f(n.contentDescription?.toString() ?: "")) return n.performAction(16); return (0 until n.childCount).any { press(n.getChild(it), f) } }
+    private fun pressText(n: android.view.accessibility.AccessibilityNodeInfo?, s: String): Boolean { n ?: return false; if (n.isClickable && n.text?.toString() == s) return n.performAction(16); return (0 until n.childCount).any { pressText(n.getChild(it), s) } }
     private fun tap(label: String) {
         fun look(n: android.view.accessibility.AccessibilityNodeInfo?): Boolean { n ?: return false; if (n.contentDescription?.toString() == label && n.isClickable) return n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); return (0 until n.childCount).any { look(n.getChild(it)) } }
         until("button $label", 10) { look(ins.uiAutomation.rootInActiveWindow) }
@@ -51,7 +53,7 @@ class LoopTest {
 
         // a stranger with the wrong key gets nothing
         val p = Prefs(c).pair!!; var ready = false; val end = java.util.concurrent.CountDownLatch(1)
-        Link(java.net.Socket(p.ip, p.port), false, Wire.unb64(Wire.random(16)), { ready = true }, { _, _ -> }, { end.countDown() }).start()
+        Link(java.net.Socket(p.ip, p.port), false, Wire.unb64(Wire.random(16)), { _, _ -> ready = true }, { _, _ -> }, { end.countDown() }).start()
         end.await(12, java.util.concurrent.TimeUnit.SECONDS); assertFalse(ready); assertEquals(1, BabyService.inst!!.parents)
 
         // baby phone dies -> alarm; comes back -> connects by itself
@@ -67,6 +69,31 @@ class LoopTest {
         // a short WiFi break, the baby phone stays on
         ui { ParentService.inst!!.hangUp() }; until("dropped", 5) { !ParentService.inst!!.on }; until("rejoined", 30) { ParentService.inst!!.on }
         val f2 = ParentService.inst!!.video.frames; until("video after a break", 25) { ParentService.inst!!.video.frames > f2 + 10 }
+
+        // recording: starts by itself on a cry, with the seconds before it; the parent can fetch it
+        Recorder.CRY_TAIL = 4000; ui { ParentService.inst!!.rec(1, 2) }; until("camera for recording", 15) { BabyService.inst!!.recState == "READY" }; Thread.sleep(9000)
+        assertEquals(0, BabyService.inst!!.clips.list().size)
+        ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        until("recording", 10) { BabyService.inst!!.recState == "WRITING" }
+        until("clip saved", 25) { BabyService.inst!!.clips.list().isNotEmpty() }; ui { ParentService.inst!!.ok() }
+        val clip = BabyService.inst!!.clips.list().first(); assertTrue(clip.name, "-cry" in clip.name)
+        val mr = android.media.MediaMetadataRetriever(); mr.setDataSource(clip.path)
+        assertTrue("length " + mr.extractMetadata(9), mr.extractMetadata(9)!!.toLong() > 8000); assertEquals("yes", mr.extractMetadata(17)); assertEquals("yes", mr.extractMetadata(16))
+        mr.getFrameAtTime(3_000_000)!!.let { b -> File(c.getExternalFilesDir(null), "clip.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } }
+        ui { ParentService.inst!!.rec(2, 2) }; Thread.sleep(1500)
+        go(RecActivity::class.java); Thread.sleep(5000); shot("10-rec")
+        until("open clip", 15) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Menangis") } }; Thread.sleep(4000); shot("11-play")
+        tap("Simpan"); until("kept", 10) { BabyService.inst!!.clips.list().any { Clips.kept(it.name) } }
+        // the oldest go first, kept ones stay
+        val cl = BabyService.inst!!.clips; for (i in 1..5) File(cl.dir, "2020010$i-000000-all.mp4").writeBytes(ByteArray(1_000_000))
+        assertTrue(cl.room(cl.list().sumOf { it.length() } - 1_500_000, 0, 0)); val left = cl.list().map { it.name }
+        assertFalse("20200101-000000-all.mp4" in left); assertFalse("20200102-000000-all.mp4" in left); assertTrue("20200103-000000-all.mp4" in left); assertTrue(left.any { Clips.kept(it) })
+        assertNull(cl.answer(org.json.JSONObject().put("t", "get").put("n", "../shared_prefs/pb.xml")))
+        c.startActivity(Intent(c, ParentActivity::class.java).putExtra("zone", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(3500); shot("12-zone")
+        until("save area", 10) { pressText(ins.uiAutomation.rootInActiveWindow, "Simpan") }
+        // recording goes on with no parent connected (its own microphone), and movement never rings
+        ui { ParentService.inst!!.rec(3, 2) }; until("always on", 10) { BabyService.inst!!.recState == "WRITING" }; assertNull(ParentService.inst!!.alarm)
+        ui { ParentService.inst!!.rec(0, 2) }; until("off", 10) { BabyService.inst!!.recState == "OFF" }
 
         // data mode: leave the WiFi path, meet over the internet (a local stand-in for the real database)
         ui { ParentService.inst!!.data(true) }; until("baby data on", 10) { Prefs(c).data }; Thread.sleep(3000)

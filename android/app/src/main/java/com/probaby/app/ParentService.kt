@@ -32,6 +32,8 @@ class ParentService : Service() {
     private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
+    var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set
+    @Volatile private var nextFar = 0L; private var farFails = 0
     val video = Tap(); private var audio: AudioTrack? = null
     var alarm: Alarm? = null; private set
     private val quietUntil = HashMap<Alarm, Long>()
@@ -46,7 +48,7 @@ class ParentService : Service() {
         val n = Notes.running(this, ParentActivity::class.java, t("Menyambung…", "Connecting…"))
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(Notes.ON, n) } catch (e: Exception) {}
         awake = Awake(this); Rtc.init(this); inst = this
-        hold = Net.Hold(this) {}
+        hold = Net.Hold(this) { retry() }
         Thread({ loop() }, "pb-parent").apply { isDaemon = true; start() }
         main.post(tick)
     }
@@ -68,11 +70,11 @@ class ParentService : Service() {
                 if (sock != null) {
                     trouble = Trouble.NONE
                     val end = java.util.concurrent.CountDownLatch(1)
-                    val l = Link(sock, false, Wire.unb64(p.key), { l -> main.post { opened(l) } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
+                    val l = Link(sock, false, Wire.unb64(p.key), { l, _ -> main.post { opened(l) } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
                     link = l; if (!run) l.close(); l.start(); end.await()
                 } else trouble = if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
             }
-            if (run && prefs.data) far(p)
+            if (run && prefs.data && SystemClock.elapsedRealtime() >= nextFar) far(p)
             if (run) SystemClock.sleep(1500)
         }
     }
@@ -90,7 +92,8 @@ class ParentService : Service() {
             if (!farOnly && Net.wifiIp() != null) dial(p.ip, p.port)?.let { s -> try { s.close() } catch (e: Exception) {}; link?.close() }
         }
         main.post { meet.stop() }
-        if (!up && run) trouble = Trouble.DATA
+        // each failure waits longer (15 s up to 5 min): saves battery, data and cost
+        if (up) { farFails = 0; nextFar = 0 } else if (run) { trouble = Trouble.DATA; nextFar = SystemClock.elapsedRealtime() + minOf(300_000L, 15_000L shl minOf(farFails++, 5)) }
     }
     private fun dial(ip: String, port: Int): Socket? { val s = Socket(); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
 
@@ -108,6 +111,7 @@ class ParentService : Service() {
         tell(JSONObject().put("t", "sens").put("v", prefs.sens)); tell(JSONObject().put("t", "video").put("on", watching))
         if (prefs.data) tell(JSONObject().put("t", "data").put("on", true))
     }
+    fun retry() { farFails = 0; nextFar = 0 }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
     private fun live() { on = true; wasOn = true; if (alarm == Alarm.LOST) ok(); quietUntil.remove(Alarm.LOST); status() }
@@ -121,6 +125,7 @@ class ParentService : Service() {
     private fun msg(l: Line, j: JSONObject) {
         if (link !== l || peer?.take(j) == true || j.optString("t") != "st") return
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
+        recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
         if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)
@@ -140,6 +145,8 @@ class ParentService : Service() {
     /* ---- commands from the screen ---- */
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun sens(v: Int) { prefs.sens = v; tell(JSONObject().put("t", "sens").put("v", v)) }
+    fun rec(m: Int, gb: Int) { recMode = m; recGb = gb; tell(JSONObject().put("t", "rec").put("m", m).put("gb", gb)) }
+    fun area(z: String) { zone = z; tell(JSONObject().put("t", "zone").put("z", z)) }
     fun sound(v: Boolean) { prefs.sound = v; applySound(); onChange?.invoke() }
     private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null) 1.0 else 0.0) } catch (e: Exception) {} }
 

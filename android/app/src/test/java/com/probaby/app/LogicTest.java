@@ -50,4 +50,28 @@ public class LogicTest {
         Wire bad = new Wire(Wire.unb64(Wire.random(16)), "a", "b", false);
         try { new Wire(k, "a", "b", true).open(bad.seal("hai")); fail("wrong key"); } catch (java.security.GeneralSecurityException ok) {}
     }
+
+    /* grainy room picture with an optional blob (the baby's arm) */
+    static byte[] room(Random r, int light, double grain, int bx, int by, int size) {
+        byte[] g = new byte[64 * 64];
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+            double v = light + 25 * Math.sin(x * 0.2) + 15 * Math.cos(y * 0.15) + grain * r.nextGaussian();
+            if (x >= bx && x < bx + size && y >= by && y < by + size) v += 45;
+            g[y * 64 + x] = (byte) (int) Math.max(0, Math.min(255, v)); }
+        return g;
+    }
+    static boolean run(MotionDetector d, int n, java.util.function.IntFunction<byte[]> f) { boolean any = false; for (int i = 0; i < n; i++) { d.feed(f.apply(i)); any |= d.isMoving(); } return any; }
+    @Test public void movement() {
+        Random r = new Random(2);
+        for (double grain : new double[]{2, 8}) {
+            MotionDetector d = new MotionDetector();
+            assertFalse(run(d, 200, i -> room(r, 90, grain, -99, 0, 0)));                       // sleeping
+            assertTrue(run(d, 12, i -> room(r, 90, grain, 20 + (i * 5) % 20, 30, 10)));         // arm moves
+            run(d, 20, i -> room(r, 90, grain, -99, 0, 0)); assertFalse(d.isMoving());          // still again
+            assertFalse(run(d, 30, i -> room(r, 150, grain, -99, 0, 0)));                       // lamp on
+            d.setZone(0.5f, 0.5f, 1f, 1f);
+            assertFalse(run(d, 20, i -> room(r, 150, grain, 2 + (i * 5) % 15, 5, 10)));         // outside the bed
+            assertTrue(run(d, 12, i -> room(r, 150, grain, 36 + (i * 5) % 15, 45, 10)));        // in the bed
+        }
+    }
 }

@@ -9,7 +9,7 @@ import java.util.concurrent.Executors
 /* One locked line between the two phones: carries the video set-up, commands and the constant "I am alive" messages.
    Silence for 8 seconds means the line is dead. */
 class Link(private val sock: Socket, private val server: Boolean, private val key: ByteArray,
-           private val onReady: (Link) -> Unit, private val onMsg: (Link, JSONObject) -> Unit, private val onEnd: (Link) -> Unit) : Line {
+           private val onReady: (Link, JSONObject) -> Unit, private val onMsg: (Link, JSONObject) -> Unit, private val onEnd: (Link) -> Unit, private val role: String = "live") : Line {
     private val out = Executors.newSingleThreadExecutor()
     private var wire: Wire? = null
     @Volatile override var closed = false; private set
@@ -28,12 +28,11 @@ class Link(private val sock: Socket, private val server: Boolean, private val ke
             val theirs = hello.substring(4)
             val w = if (server) Wire(key, mine, theirs, true) else Wire(key, theirs, mine, false)
             wire = w
-            send(JSONObject().put("t", "hi"))
+            send(JSONObject().put("t", "hi").put("r", role))
             var ready = false
             while (!closed) {
                 val j = JSONObject(w.open(line(inp, 200_000) ?: break))   // a wrong key fails here and ends the line
-                if (!ready) { ready = true; onReady(this) }
-                onMsg(this, j)
+                if (!ready) { ready = true; onReady(this, j) } else onMsg(this, j)
             }
         } catch (e: Exception) {
         } finally { close(); onEnd(this) }

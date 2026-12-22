@@ -40,12 +40,29 @@ fun Context.big(s: String, bg: Int, fg: Int, on: () -> Unit) = txt(s, 17, fg, tr
 class IconBtn(c: Context, res: Int, label: String, on: () -> Unit) : LinearLayout(c) {
     private val im = c.icon(res); private val tx = c.txt(label, 13, C.CREAM)
     init {
-        orientation = VERTICAL; gravity = Gravity.CENTER; minimumHeight = c.dp(76); background = c.tapBox(C.CARD, 18); contentDescription = label
+        orientation = VERTICAL; gravity = Gravity.CENTER; minimumHeight = c.dp(68); background = c.tapBox(C.CARD, 18); contentDescription = label
         addView(im, LayoutParams(c.dp(26), c.dp(26))); addView(tx, lp(WRAP, WRAP, t = c.dp(6))); tx.maxLines = 1; setOnClickListener { on() }
     }
     fun set(active: Boolean, label: String? = null) {
         background = context.tapBox(if (active) C.LAMP else C.CARD, 18); val f = if (active) C.NIGHT else C.CREAM
         im.imageTintList = ColorStateList.valueOf(f); tx.setTextColor(f); if (label != null) { tx.text = label; contentDescription = label }
+    }
+}
+
+/* drag a box over the bed */
+class ZoneView(c: Context, private val pic: View) : View(c) {
+    var z = floatArrayOf(0f, 0f, 1f, 1f); private var sx = 0f; private var sy = 0f
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = c.dp(3).toFloat(); color = C.LAMP }; private val d = Paint().apply { color = 0x99000000.toInt() }
+    override fun onDraw(g: Canvas) {
+        val l = pic.left + z[0] * pic.width; val t = pic.top + z[1] * pic.height; val r = pic.left + z[2] * pic.width; val b = pic.top + z[3] * pic.height
+        g.drawRect(0f, 0f, width.toFloat(), t, d); g.drawRect(0f, b, width.toFloat(), height.toFloat(), d); g.drawRect(0f, t, l, b, d); g.drawRect(r, t, width.toFloat(), b, d); g.drawRect(l, t, r, b, p)
+    }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (pic.width == 0 || pic.height == 0) return true
+        val x = ((e.x - pic.left) / pic.width).coerceIn(0f, 1f); val y = ((e.y - pic.top) / pic.height).coerceIn(0f, 1f)
+        if (e.action == android.view.MotionEvent.ACTION_DOWN) { sx = x; sy = y }
+        z = floatArrayOf(minOf(sx, x), minOf(sy, y), maxOf(sx, x), maxOf(sy, y)); invalidate(); return true
     }
 }
 

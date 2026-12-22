@@ -31,6 +31,10 @@ class Prefs(c: Context) {
     var pair: Pair? get() = Pair.parse(p.getString("pair", "") ?: ""); set(v) { p.edit().putString("pair", v?.text() ?: "").apply() }
     /* also connect over the internet when away from home */
     var data get() = p.getBoolean("data", false); set(v) { p.edit().putBoolean("data", v).apply() }
+    /* baby phone: recording. 0 off, 1 sound, 2 sound + movement, 3 always */
+    var rec get() = p.getInt("rec", 0); set(v) { p.edit().putInt("rec", v.coerceIn(0, 3)).apply() }
+    var recGb get() = p.getInt("recGb", 5); set(v) { p.edit().putInt("recGb", v.coerceIn(1, 50)).apply() }
+    var zone get() = p.getString("zone", "") ?: ""; set(v) { p.edit().putString("zone", v).apply() }
     var sens get() = p.getInt("sens", 1); set(v) { p.edit().putInt("sens", v).apply() }
     var sound get() = p.getBoolean("sound", true); set(v) { p.edit().putBoolean("sound", v).apply() }
 }

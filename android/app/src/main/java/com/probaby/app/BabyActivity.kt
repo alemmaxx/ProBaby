@@ -84,6 +84,7 @@ class BabyActivity : AppCompatActivity() {
         had = n
         status.text = when { code == null -> t("Sambung WiFi dulu", "Connect to WiFi first"); n > 0 -> t("Bersambung", "Connected") + " · $n"; else -> t("Sedia untuk disambung", "Ready to connect") }
         status.setTextColor(if (code == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
+        if (s.recState == "WRITING") status.append(t(" · Merakam", " · Recording"))
         val (b, ch) = battery(this)
         hint.text = if (!ch) t("Bateri $b% · Pasang pengecas", "Battery $b% · Plug in the charger") else t("Jauhkan telefon & wayar dari bayi", "Keep phone & cable away from baby")
         hint.setTextColor(if (!ch) C.LAMP else C.SOFT)
