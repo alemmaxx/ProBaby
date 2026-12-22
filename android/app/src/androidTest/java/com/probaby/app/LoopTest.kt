@@ -130,7 +130,7 @@ class LoopTest {
         // trial over: data stays shut and says why; paying opens it
         Pro.testTrial(c, 1000L); assertFalse(Pro.ok(c))
         ui { ParentService.farOnly = true; ParentService.inst!!.hangUp() }
-        until("asks for Pro", 20) { ParentService.inst!!.trouble == ParentService.Trouble.PRO }; assertFalse(ParentService.inst!!.on)
+        until("asks for Pro", 20) { ParentService.inst!!.trouble == ParentService.Trouble.PRO && !ParentService.inst!!.on }; Thread.sleep(3000); assertFalse(ParentService.inst!!.on)
         fun web(u: String) = java.net.URL(u).readText()
         go(ProActivity::class.java); Thread.sleep(2000); shot("17-pro")
         var r1 = ""; val done = java.util.concurrent.CountDownLatch(1); ui { Pro.buy(c, "ujian@contoh.com") { u, e -> r1 = u ?: "err $e"; done.countDown() } }; done.await(60, java.util.concurrent.TimeUnit.SECONDS)
