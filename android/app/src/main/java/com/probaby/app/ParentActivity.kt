@@ -179,7 +179,8 @@ class ParentActivity : AppCompatActivity() {
             addView(txt(t("Jarak 2 meter dari bayi", "Keep 2 m from baby"), 13, C.SOFT), lp(FILL, WRAP, t = dp(12)))
         } }
     private fun moreSheet() { val s = ParentService.inst; fun st(b: Boolean) = if (b) t("Hidup", "On") else t("Tutup", "Off")
-        fun need(f: (ParentService) -> Unit) = ready(f); val levels = arrayOf(t("Rendah", "Low"), "Auto", t("Tinggi", "High"))
+        fun need(f: (ParentService) -> Unit) { ready(f) }
+        val levels = arrayOf(t("Rendah", "Low"), "Auto", t("Tinggi", "High"))
         open(t("Lagi", "More")) {
             item(t("Video", "Video"), if (s?.on != true) "Auto · HD" else if (s.cool) t("Auto · Jimat (panas)", "Auto · Saver (hot)") else "Auto · HD") {}
             item(t("Kepekaan alarm", "Alarm sensitivity"), if (prefs.quiet) t("Tutup", "Off") else levels[prefs.sens]) {

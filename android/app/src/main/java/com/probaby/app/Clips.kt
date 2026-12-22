@@ -50,8 +50,9 @@ class Clips(c: Context) {
         if (j.optString("t") == "del" && j.has("a")) { val a = j.getJSONArray("a"); for (i in 0 until a.length()) a.optString(i).let { if (ok(it)) kill(File(dir, it)) }; return answer(JSONObject().put("t", "list")) }
         if (!ok(n)) return null
         val f = File(dir, n); if (!f.exists()) return JSONObject().put("t", "gone").put("n", n)
+        val src = if (j.optInt("l") == 1) lite(f) else f; if (!src.exists()) return JSONObject().put("t", "gone").put("n", n)
         return when (j.optString("t")) {
-            "get" -> RandomAccessFile(if (j.optInt("l") == 1) lite(f).also { if (!it.exists()) return JSONObject().put("t", "gone").put("n", n) } else f, "r").use { r ->
+            "get" -> RandomAccessFile(src, "r").use { r ->
                 if (slow > 0) Thread.sleep(slow)
                 val o = j.optLong("o").coerceIn(0, r.length()); r.seek(o)
                 val b = ByteArray(minOf(j.optLong("m", 90_000L).coerceIn(1000L, 90_000L), r.length() - o).toInt()); r.readFully(b)
