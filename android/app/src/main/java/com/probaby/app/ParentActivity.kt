@@ -179,10 +179,14 @@ class ParentActivity : AppCompatActivity() {
             addView(txt(t("Jarak 2 meter dari bayi", "Keep 2 m from baby"), 13, C.SOFT), lp(FILL, WRAP, t = dp(12)))
         } }
     private fun moreSheet() { val s = ParentService.inst; fun st(b: Boolean) = if (b) t("Hidup", "On") else t("Tutup", "Off")
-        fun need(f: (ParentService) -> Unit) = ready(f)
+        fun need(f: (ParentService) -> Unit) = ready(f); val levels = arrayOf(t("Rendah", "Low"), "Auto", t("Tinggi", "High"))
         open(t("Lagi", "More")) {
             item(t("Video", "Video"), if (s?.on != true) "Auto · HD" else if (s.cool) t("Auto · Jimat (panas)", "Auto · Saver (hot)") else "Auto · HD") {}
-            item(t("Kepekaan alarm", "Alarm sensitivity"), arrayOf(t("Rendah", "Low"), "Auto", t("Tinggi", "High"))[prefs.sens]) { s?.sens((prefs.sens + 1) % 3); moreSheet() }
+            item(t("Kepekaan alarm", "Alarm sensitivity"), if (prefs.quiet) t("Tutup", "Off") else levels[prefs.sens]) {
+                androidx.appcompat.app.AlertDialog.Builder(this@ParentActivity, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert).setTitle(t("Alarm tangisan", "Crying alarm"))
+                    .setSingleChoiceItems(arrayOf("Auto", t("Tinggi", "High"), t("Rendah", "Low"), t("Tutup", "Off")), if (prefs.quiet) 3 else intArrayOf(2, 0, 1)[prefs.sens]) { d, w ->
+                        val p = ParentService.inst; if (p != null) p.quiet(w == 3) else prefs.quiet = w == 3
+                        if (w < 3) { val v = intArrayOf(1, 2, 0)[w]; if (p != null) p.sens(v) else prefs.sens = v }; d.dismiss(); moreSheet(); refresh() }.show() }
             item(t("Kawasan katil", "Bed area"), if (s?.zone.isNullOrEmpty()) t("Semua", "All") else t("Dipilih", "Chosen")) { need { close(); pickZone() } }
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
             item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
@@ -227,9 +231,9 @@ class ParentActivity : AppCompatActivity() {
         if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > 120_000) video = false
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
-        status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else t("Menyambung…", "Connecting…")
+        status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else t("Menyambung…", "Connecting…")
         if (s.speaking) status.text = t("Bercakap…", "Talking…")
-        status.setTextColor(if (s.on) C.MINT else C.LAMP)
+        status.setTextColor(if (s.on && !prefs.quiet) C.MINT else C.LAMP)
         bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") + (if (s.heat > 0) "  ${s.heat}°C" else "") else ""
         bat.setTextColor(if (s.heat >= 43 || s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)
         val mine = Update.code(this); val differs = s.on && s.babyVersion != mine
@@ -239,7 +243,7 @@ class ParentActivity : AppCompatActivity() {
         val live = s.on && video && now - seenAt < 4000
         cover.visibility = if (live) View.GONE else View.VISIBLE
         cover.text = when {
-            s.on && !video -> t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
+            s.on && !video -> if (prefs.quiet) t("Video tutup\nAlarm tutup", "Video off\nAlarm off") else t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")
             else -> when (s.trouble) {
                 ParentService.Trouble.PRO -> t("Data perlu Pro", "Data needs Pro")

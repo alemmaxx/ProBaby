@@ -65,6 +65,8 @@ class LoopTest {
         // crying -> alarm
         val v = LogicTone.cry()
         ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        // alarm switched off: hears the cry but stays silent, and says so on the screen; the baby still cries when it is switched on again
+        ui { ParentService.inst!!.quiet(true) }; until("baby heard", 10) { BabyService.inst!!.cry.isCrying() }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         until("cry alarm", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY }
         shot("5-alarm"); ui { ParentService.inst!!.ok() }; assertNull(ParentService.inst!!.alarm)
 
@@ -103,6 +105,8 @@ class LoopTest {
         until("recording", 10) { BabyService.inst!!.recState == "WRITING" }
         until("clip saved", 25) { BabyService.inst!!.clips.list().isNotEmpty() }; ui { ParentService.inst!!.ok() }
         val clip = BabyService.inst!!.clips.list().first(); assertTrue(clip.name, "-cry" in clip.name)
+        val lite = BabyService.inst!!.clips.lite(clip); android.util.Log.i("pb", "sizes ${clip.length()} light ${lite.length()}"); assertTrue("light copy", lite.length() > 5000)
+        android.media.MediaMetadataRetriever().let { q -> q.setDataSource(lite.path); assertTrue("light length " + q.extractMetadata(9), q.extractMetadata(9)!!.toLong() > 8000); assertEquals("yes", q.extractMetadata(17)); assertEquals("yes", q.extractMetadata(16)); assertEquals(640, maxOf(q.extractMetadata(18)!!.toInt(), q.extractMetadata(19)!!.toInt())) }
         val mr = android.media.MediaMetadataRetriever(); mr.setDataSource(clip.path)
         assertTrue("length " + mr.extractMetadata(9), mr.extractMetadata(9)!!.toLong() > 8000); assertEquals("yes", mr.extractMetadata(17)); assertEquals("yes", mr.extractMetadata(16))
         mr.getFrameAtTime(3_000_000)!!.let { b -> File(c.getExternalFilesDir(null), "clip.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } }
@@ -206,9 +210,10 @@ class LoopTest {
         ui { ParentService.inst!!.rec(0, 2) }; go(RecActivity::class.java); until("gallery on data", 30) { find(ins.uiAutomation.rootInActiveWindow, "Menangis") }; Thread.sleep(4000); shot("8b-datarec")
         val g1 = inGallery(); until("save on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Simpan Menangis") } }; until("saved over data", 60) { inGallery() == g1 + 1 }; RecActivity.played = null
         // an unseen recording starts while it is still arriving over data; then all are ticked and deleted
-        until("play on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") } }; until("plays on data", 30) { RecActivity.played != null }; Thread.sleep(1500); shot("8c-dataplay"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
+        Clips.slow = 400; until("play on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") } }; until("plays on data", 15) { RecActivity.played?.endsWith("#") == true }; Clips.slow = 0; Thread.sleep(1500); shot("8c-dataplay"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
         until("tick all", 5) { press(ins.uiAutomation.rootInActiveWindow) { it == "Pilih semua" } }; Thread.sleep(500); shot("8d-all"); val cnt = BabyService.inst!!.clips.list().size
         until("delete all", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Padam ($cnt)") }; Thread.sleep(1000); until("sure", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Padam") || pressText(ins.uiAutomation.rootInActiveWindow, "PADAM") }
+        until("light copies deleted", 15) { BabyService.inst!!.clips.dir.listFiles()!!.isEmpty() }
         until("all deleted", 15) { BabyService.inst!!.clips.list().isEmpty() && find(ins.uiAutomation.rootInActiveWindow, "Belum ada rakaman") }
         ins.uiAutomation.performGlobalAction(1); Thread.sleep(1500)
         assertTrue("seen online over data", Finder.data(c, real)); assertFalse(Finder.data(c, gone))

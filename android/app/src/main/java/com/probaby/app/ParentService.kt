@@ -151,7 +151,7 @@ class ParentService : Service() {
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
-        if (j.optBoolean("cry")) ring(Alarm.CRY)
+        if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
         if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)
         onChange?.invoke()
@@ -175,6 +175,7 @@ class ParentService : Service() {
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun focus(x: Float, y: Float) = tell(JSONObject().put("t", "focus").put("x", x.toDouble()).put("y", y.toDouble()))
     fun autoFocus() = tell(JSONObject().put("t", "focus"))
+    fun quiet(v: Boolean) { prefs.quiet = v; if (v && alarm == Alarm.CRY) ok(); status() }
     fun sens(v: Int) { prefs.sens = v; tell(JSONObject().put("t", "sens").put("v", v)) }
     /* Hold: talks while the button is down. Tap: stays on, hands-free. While the parent speaks the baby's room is muted,
        in every pause it is heard again. The two never run together, so nothing echoes. */
@@ -250,7 +251,7 @@ class ParentService : Service() {
         Alarm.MIC -> t("Mikrofon bayi rosak?", "Baby mic problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
         Alarm.MY_BATTERY -> t("Bateri telefon ini lemah", "This phone's battery is low"); Alarm.TEST -> t("Ujian penggera", "Alarm test")
     }
-    private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") + (if (isFar) " · Data" else "") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
+    private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") + (if (isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
 
     override fun onDestroy() {
         run = false; inst = null; after = null; main.removeCallbacksAndMessages(null); ok()

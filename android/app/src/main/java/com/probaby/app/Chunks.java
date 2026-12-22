@@ -11,8 +11,9 @@ public final class Chunks {
     public static final int SIZE = 40_000;
     private final RandomAccessFile f; private final long size; private final int window, n; private final Ask ask;
     private final BitSet have = new BitSet(); private final LinkedHashMap<Integer, Long> out = new LinkedHashMap<>(); private final TreeSet<Integer> urgent = new TreeSet<>();
+    private final int[] first;      // the start and the end (where the index is) are needed before anything can play
     private int at, count; private boolean closed; private long last;
-    public Chunks(File file, long size, int window, long now, Ask ask) throws IOException { f = new RandomAccessFile(file, "rw"); f.setLength(size); this.size = size; this.window = window; this.ask = ask; n = (int) ((size + SIZE - 1) / SIZE); last = now; }
+    public Chunks(File file, long size, int window, long now, Ask ask) throws IOException { f = new RandomAccessFile(file, "rw"); f.setLength(size); this.size = size; this.window = window; this.ask = ask; n = (int) ((size + SIZE - 1) / SIZE); last = now; first = n < 5 ? new int[0] : new int[]{0, n - 1, n - 2}; }
     private int len(int b) { return (int) Math.min(SIZE, size - (long) b * SIZE); }
 
     /** asks for the next pieces; call again now and then, so lost ones are asked for again */
@@ -28,6 +29,7 @@ public final class Chunks {
     }
     private int next() {
         for (int b : urgent) if (!have.get(b) && !out.containsKey(b)) return b;
+        for (int b : first) if (!have.get(b) && !out.containsKey(b)) return b;
         for (int i = 0; i < n; i++) { int b = (at + i) % n; if (!have.get(b) && !out.containsKey(b)) return b; }
         return -1;
     }
