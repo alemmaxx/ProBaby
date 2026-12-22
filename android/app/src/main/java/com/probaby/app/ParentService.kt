@@ -32,7 +32,7 @@ class ParentService : Service() {
     private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
-    var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set
+    var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set
     @Volatile private var nextFar = 0L; private var farFails = 0
     val video = Tap(); private var audio: AudioTrack? = null
     var alarm: Alarm? = null; private set
@@ -125,7 +125,7 @@ class ParentService : Service() {
     private fun msg(l: Line, j: JSONObject) {
         if (link !== l || peer?.take(j) == true || j.optString("t") != "st") return
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
-        recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
+        babyVersion = j.optInt("v"); recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
         if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)

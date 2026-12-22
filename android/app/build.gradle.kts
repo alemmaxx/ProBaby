@@ -25,9 +25,9 @@ android {
     signingConfigs {
         create("pb") {
             storeFile = ksFile
-            storePassword = env("PB_KS_PASS", "probaby-test")
-            keyAlias = env("PB_KEY_ALIAS", "probaby")
-            keyPassword = env("PB_KS_PASS", "probaby-test")
+            val pass = env("PB_KS_PASS", "probaby-test")
+            storePassword = pass; keyPassword = pass
+            keyAlias = java.security.KeyStore.getInstance(ksFile, pass.toCharArray()).let { k -> k.aliases().toList().first { k.isKeyEntry(it) } }
         }
     }
     buildTypes {

@@ -29,7 +29,7 @@ class ParentActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn; private lateinit var bSens: IconBtn
-    private lateinit var bRec: IconBtn; private lateinit var bData: IconBtn; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bData: IconBtn; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { power() }
     private val scan = registerForActivityResult(ScanContract()) { r ->
@@ -71,7 +71,7 @@ class ParentActivity : AppCompatActivity() {
 
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(14), dp(18), dp(16)) }
-        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top)
+        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
@@ -132,6 +132,9 @@ class ParentActivity : AppCompatActivity() {
         status.setTextColor(if (s.on) C.MINT else C.LAMP)
         bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") else ""
         bat.setTextColor(if (s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)
+        val mine = Update.code(this); val differs = s.on && s.babyVersion != mine
+        old.visibility = if (differs) View.VISIBLE else View.GONE
+        if (differs) old.text = if (s.babyVersion < mine) t("Kemas kini telefon bayi", "Update the baby phone") else t("Kemas kini telefon ini", "Update this phone")
         val now = android.os.SystemClock.elapsedRealtime(); if (s.video.frames != seen) { seen = s.video.frames; seenAt = now }
         val live = s.on && video && now - seenAt < 4000
         cover.visibility = if (live) View.GONE else View.VISIBLE

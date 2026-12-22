@@ -3,3 +3,6 @@ android/app/build/
 android/.gradle/
 local.properties
 *.jks
+feed/
+shots/
+*.pfx

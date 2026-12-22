@@ -26,8 +26,9 @@ jobs:
           PB_TRIAL: ${{ github.ref_name == 'data' && '1' || '0' }}
           PB_VERSION_CODE: ${{ github.run_number }}
           PB_KS_PASS: ${{ secrets.PB_KS_PASS }}
-          PB_KEY_ALIAS: ${{ secrets.PB_KEY_ALIAS }}
         run: gradle -p android testReleaseUnitTest assembleRelease --no-daemon
+      - name: Which key signed it
+        run: $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -E "DN|SHA-256"
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: android/app/build/outputs/apk/release/app-release.apk }
 
@@ -67,11 +68,12 @@ jobs:
       - name: Put it on the Releases page
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          mv app-release.apk ProBaby.apk
+          F=$([ "${{ github.ref_name }}" = data ] && echo ProBaby-Data.apk || echo ProBaby.apk); mv app-release.apk $F
+          printf '{"code":%s,"file":"%s","mb":"%s","sha256":"%s"}' "${{ github.run_number }}" $F "$(python3 -c "import os;print(round(os.path.getsize('$F')/1048576))")" "$(sha256sum $F | cut -d' ' -f1)" > version.json; cat version.json
           if [ "${{ github.ref_name }}" = data ]; then
-            mv ProBaby.apk ProBaby-Data.apk; R="${{ github.repository }}"
+            R="${{ github.repository }}"
             gh release delete data-test -R "$R" --yes --cleanup-tag 2>/dev/null || true
-            gh release create data-test ProBaby-Data.apk -R "$R" --target "${{ github.sha }}" --prerelease --title "ProBaby Data (ujian)" --notes "Versi ujian mod data"
+            gh release create data-test ProBaby-Data.apk version.json -R "$R" --target "${{ github.sha }}" --prerelease --title "ProBaby Data (ujian)" --notes "Versi ujian mod data"
             exit 0
           fi
-          gh release create "v0.1.${{ github.run_number }}" ProBaby.apk -R "${{ github.repository }}" --target "${{ github.sha }}" --latest --title "ProBaby 0.1.${{ github.run_number }}" --notes "Android 8+"
+          gh release create "v0.1.${{ github.run_number }}" ProBaby.apk version.json -R "${{ github.repository }}" --target "${{ github.sha }}" --latest --title "ProBaby 0.1.${{ github.run_number }}" --notes "Android 8+"

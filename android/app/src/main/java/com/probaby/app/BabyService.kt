@@ -150,7 +150,7 @@ class BabyService : Service() {
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)

@@ -1,5 +1,6 @@
 #!/bin/bash
 mkdir -p shots
+mkdir -p feed; head -c 3000000 /dev/urandom > feed/new.apk; echo '{"code":999,"file":"new.apk","mb":"3","sha256":"00"}' > feed/version.json; (cd feed && python3 -m http.server 8090 >/dev/null 2>&1 &)
 adb logcat -c
 npx -y firebase-tools@13 emulators:start --only firestore --project kukusanmy > shots/meet.txt 2>&1 &
 for i in $(seq 60); do curl -s localhost:8080 >/dev/null && break; sleep 2; done

@@ -15,7 +15,8 @@ class MainActivity : AppCompatActivity() {
         if (ParentService.inst != null) { startActivity(Intent(this, ParentActivity::class.java)); return }
         draw()
     }
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; draw() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; draw(); if (BabyService.inst == null && ParentService.inst == null) Update.check(this) { n -> fresh = n; if (!isFinishing) draw() } }
+    private var fresh: Update.New? = null; private var busy = false
 
     private fun draw() {
         val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
@@ -28,6 +29,12 @@ class MainActivity : AppCompatActivity() {
         r.addView(View(this), lp(1, 0, 0.5f))
         r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { startActivity(Intent(this, BabyActivity::class.java)) }, lp(FILL, WRAP))
         r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { startActivity(Intent(this, ParentActivity::class.java)) }, lp(FILL, WRAP, t = dp(14)))
+        fresh?.let { n ->
+            lateinit var b: android.widget.TextView
+            b = big(t("Versi baru · Kemas kini", "New version · Update") + " (${n.mb} MB)", C.MINT, C.NIGHT) { if (!busy) { busy = true
+                Update.get(this, n, { p -> b.text = t("Memuat turun…", "Downloading…") + " $p%" }, { ok -> busy = false; b.text = if (ok) t("Tekan Install", "Tap Install") else t("Gagal · Cuba lagi", "Failed · Try again") }) } }
+            r.addView(b, lp(FILL, WRAP, t = dp(18)))
+        }
         r.addView(View(this), lp(1, 0, 1f))
         r.addView(txt(t("Alat bantuan sahaja. Tetap jenguk bayi anda.", "A helper only. Keep checking on your baby."), 13, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))

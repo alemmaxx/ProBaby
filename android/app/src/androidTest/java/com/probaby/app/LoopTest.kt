@@ -23,15 +23,18 @@ class LoopTest {
 
     private fun press(n: android.view.accessibility.AccessibilityNodeInfo?, f: (String) -> Boolean): Boolean { n ?: return false; if (n.isClickable && f(n.contentDescription?.toString() ?: "")) return n.performAction(16); return (0 until n.childCount).any { press(n.getChild(it), f) } }
     private fun pressText(n: android.view.accessibility.AccessibilityNodeInfo?, s: String): Boolean { n ?: return false; if (n.isClickable && n.text?.toString() == s) return n.performAction(16); return (0 until n.childCount).any { pressText(n.getChild(it), s) } }
+    private fun find(n: android.view.accessibility.AccessibilityNodeInfo?, s: String): Boolean { n ?: return false; return n.text?.toString() == s || (0 until n.childCount).any { find(n.getChild(it), s) } }
     private fun tap(label: String) {
         fun look(n: android.view.accessibility.AccessibilityNodeInfo?): Boolean { n ?: return false; if (n.contentDescription?.toString() == label && n.isClickable) return n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); return (0 until n.childCount).any { look(n.getChild(it)) } }
         until("button $label", 10) { look(ins.uiAutomation.rootInActiveWindow) }
     }
     @Test fun wholeNight() {
-        Meet.testHost = "10.0.2.2"
+        Meet.testHost = "10.0.2.2"; Update.testFeed = "http://10.0.2.2:8090/"
         for (p in listOf("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")) sh("pm grant ${c.packageName} android.permission.$p")
         sh("dumpsys deviceidle whitelist +${c.packageName}"); Thread.sleep(1500)
         go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
+        until("update button", 10) { pressText(ins.uiAutomation.rootInActiveWindow, "Versi baru · Kemas kini (3 MB)") }
+        until("damaged file refused", 20) { find(ins.uiAutomation.rootInActiveWindow, "Gagal · Cuba lagi") }; assertFalse(File(c.cacheDir, "update/ProBaby.apk").exists())
         go(ParentActivity::class.java); shot("2-pair")
         go(BabyActivity::class.java)
         until("baby service", 15) { BabyService.inst != null }
