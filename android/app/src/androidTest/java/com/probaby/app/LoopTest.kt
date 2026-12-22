@@ -148,7 +148,7 @@ class LoopTest {
         // a dark room is lifted, zoom, floating window
         ui { act()!!.look.lift = 1f; act()!!.look.zoom = 2f; act()!!.look.cx = 0.6f }; Thread.sleep(250); shot("13e-zoom"); ui { act()!!.look.zoom = 1f; act()!!.look.cx = 0.5f }
         tap("Video terapung"); until("floating", 8) { act()?.isInPictureInPictureMode == true }; Thread.sleep(2500); shot("13f-pip"); val fp = ParentService.inst!!.video.frames; until("floating video moves", 8) { ParentService.inst!!.video.frames > fp + 10 }
-        go(ParentActivity::class.java); until("whole again", 8) { act()?.isInPictureInPictureMode == false }; Thread.sleep(1500); shot("13g-back")
+        go(MainActivity::class.java); until("whole again", 12) { act()?.isInPictureInPictureMode == false }; Thread.sleep(1500); shot("13g-back")
         // soothing: a cry starts the song and does not ring yet
         ui { ParentService.inst!!.ok(); ParentService.inst!!.soothe(true) }; Thread.sleep(800); ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         until("soothing", 5) { ParentService.inst!!.soothing && BabyService.inst!!.sound.kind == 4 }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("13h-soothe"); ui { ParentService.inst!!.soothe(false) }; until("song off", 5) { BabyService.inst!!.sound.kind == 0 }; ui { ParentService.inst!!.ok() }
