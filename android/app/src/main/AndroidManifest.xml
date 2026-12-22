@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -27,6 +28,7 @@
         </activity>
         <activity android:name=".BabyActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" />
         <activity android:name=".ParentActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:showWhenLocked="true" />
+        <activity android:name=".LogActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".RecActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ScanActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/PbTheme" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">

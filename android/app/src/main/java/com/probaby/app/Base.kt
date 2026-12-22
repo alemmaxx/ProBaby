@@ -34,6 +34,10 @@ class Prefs(c: Context) {
     /* baby phone: recording. 0 off, 1 sound, 2 sound + movement, 3 always */
     var rec get() = p.getInt("rec", 0); set(v) { p.edit().putInt("rec", v.coerceIn(0, 3)).apply() }
     var recGb get() = p.getInt("recGb", 5); set(v) { p.edit().putInt("recGb", v.coerceIn(1, 50)).apply() }
+    var cool get() = p.getBoolean("cool", false); set(v) { p.edit().putBoolean("cool", v).apply() }
+    /* parent phone: last sleep sound choices */
+    var sndVol get() = p.getInt("sndVol", 0); set(v) { p.edit().putInt("sndVol", v).apply() }
+    var sndMin get() = p.getInt("sndMin", 30); set(v) { p.edit().putInt("sndMin", v).apply() }
     var zone get() = p.getString("zone", "") ?: ""; set(v) { p.edit().putString("zone", v).apply() }
     var sens get() = p.getInt("sens", 1); set(v) { p.edit().putInt("sens", v).apply() }
     var sound get() = p.getBoolean("sound", true); set(v) { p.edit().putBoolean("sound", v).apply() }
@@ -119,6 +123,7 @@ class Awake(c: Context) {
     fun release() { try { w.release() } catch (e: Exception) {}; try { f.release() } catch (e: Exception) {} }
 }
 
+fun batteryHeat(c: Context) = (c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10
 fun battery(c: Context): kotlin.Pair<Int, Boolean> {
     val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return kotlin.Pair(100, true)
     val pct = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)

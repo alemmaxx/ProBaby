@@ -45,12 +45,12 @@ class RecActivity : AppCompatActivity() {
 
     private var drawn = ""
     private fun draw() {
-        val s = ParentService.inst; val m = s?.recMode ?: 0; val g = s?.recGb ?: 5; val key = "$m $g"
+        val s = ParentService.inst; val m = s?.recMode ?: 0; val g = s?.recGb ?: 5; val key = "$m $g ${s?.cool}"
         if (key != drawn) {
             drawn = key; modes.removeAllViews(); sizes.removeAllViews()
             listOf(t("Tutup", "Off"), t("Bunyi", "Sound"), t("Bunyi+Gerak", "Sound+Move"), t("Sentiasa", "Always")).forEachIndexed { i, x -> chip(modes, x, m == i) { ParentService.inst?.rec(i, g) ; draw() } }
             for (x in intArrayOf(2, 5, 10)) chip(sizes, "$x GB", g == x) { ParentService.inst?.rec(m, x); draw() }
-            sizes.visibility = if (m == 0) View.GONE else View.VISIBLE; zone.visibility = if (m == 2) View.VISIBLE else View.GONE
+            sizes.visibility = if (m == 0) View.GONE else View.VISIBLE; zone.visibility = if (m == 2 && s?.cool != true) View.VISIBLE else View.GONE
         }
         val c = clips
         val st = when (s?.recState ?: "") { "WRITING" -> t("Sedang merakam", "Recording now"); "FULL" -> t("Storan telefon bayi penuh", "Baby phone storage is full"); "HOT" -> t("Berhenti sebentar, telefon bayi panas", "Paused, baby phone is hot"); else -> "" }
@@ -60,6 +60,7 @@ class RecActivity : AppCompatActivity() {
             s.isFar -> t("Tonton rakaman di WiFi rumah", "Watch recordings on home WiFi")
             c == null -> t("Membuka…", "Opening…")
             st.isNotEmpty() -> st
+            m == 2 && s.cool -> t("Mod Sejuk: gerak tidak dirakam", "Cool mode: movement is not recorded")
             c.isEmpty() -> t("Belum ada rakaman", "No recordings yet")
             else -> "${c.size} " + t("rakaman", "recordings")
         }

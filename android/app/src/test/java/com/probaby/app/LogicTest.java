@@ -74,4 +74,25 @@ public class LogicTest {
             assertTrue(run(d, 12, i -> room(r, 150, grain, 36 + (i * 5) % 15, 45, 10)));        // in the bed
         }
     }
+
+    /* the phone's own sleep sound as its microphone hears it (rms gain g), with a crying baby mixed in or not */
+    static short[] sleep(int kind, double sec, double g, short[] cry) {
+        SleepSound s = new SleepSound(kind); short[] h = new short[(int) (sec * 24000)]; s.fill(h, h.length); short[] o = new short[h.length * 2];
+        Random r = new Random(1); double fade = 0;
+        for (int i = 0; i < o.length; i++) { fade = Math.min(1, i / (48000.0 * 20)); double v = h[i / 2] * g * fade + 30 * r.nextGaussian() + (cry != null && i < cry.length ? cry[i] : 0); o[i] = (short) Math.max(-32767, Math.min(32767, v)); }
+        return o;
+    }
+    @Test public void sleepSoundsAreNotCrying() {
+        for (int k = 1; k <= 4; k++) for (int sens = 1; sens <= 2; sens++) for (double g : new double[]{0.05, 0.2, 0.5})
+{ CryDetector q = quiet(sens); q.setOwnSound(true); if (ever(q, sleep(k, 90, g, null))) throw new AssertionError("sound " + k + " sens " + sens + " gain " + g); }
+    }
+    @Test public void cryOverSleepSounds() {
+        for (int k = 1; k <= 4; k++) {
+            CryDetector d = quiet(1); d.setOwnSound(true); ever(d, sleep(k, 60, 0.12, null));
+            short[] c = voice(8, 430, 0.2, 1.0, 0.5, 0.001), s = sleep(k, 30, 0.12, null), m = new short[c.length];
+            for (int i = 0; i < m.length; i++) m[i] = (short) Math.max(-32767, Math.min(32767, c[i] + s[s.length - m.length + i]));
+            if (!ever(d, m)) throw new AssertionError("cry lost under sound " + k);
+        }
+    }
+    @Test public void lowHumIsIgnored() { for (double f : new double[]{50, 60, 100}) { short[] h = new short[R * 20]; for (int i = 0; i < h.length; i++) h[i] = (short) (1500 * Math.sin(2 * Math.PI * f * i / R)); assertFalse(ever(quiet(1), h)); } }
 }

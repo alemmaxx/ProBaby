@@ -92,7 +92,7 @@ class Far(private val onTrack: (MediaStreamTrack) -> Unit, private val onReady: 
     }
     fun offer(cb: (String) -> Unit) {
         val rx = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, rx); pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, rx)
+        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, rx); pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV))
         channel(pc.createDataChannel("pb", DataChannel.Init()))
         pc.createOffer(object : Rtc.Sdp() { override fun onCreateSuccess(d: SessionDescription) { local(d, cb) } }, MediaConstraints())
     }

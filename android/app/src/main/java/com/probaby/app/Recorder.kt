@@ -25,6 +25,8 @@ class Recorder(private val clips: Clips) : VideoSink {
     companion object { var CRY_TAIL = 60_000L; var MOVE_TAIL = 15_000L; var MAX = 180_000_000L; private const val BEFORE = 10_000_000L }
     enum class State { OFF, READY, WRITING, FULL }
     @Volatile var state = State.OFF; private set
+    /* cool mode: small picture */
+    @Volatile var small = false; private var made = false
     private class Pkt(val video: Boolean, val data: ByteArray, val pts: Long, val flags: Int) { val key get() = video && flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 }
     private val th = HandlerThread("pb-rec").apply { start() }; private val h = Handler(th.looper)
     private val ring = ArrayDeque<Pkt>()
@@ -43,14 +45,15 @@ class Recorder(private val clips: Clips) : VideoSink {
     override fun onFrame(f: VideoFrame) {
         if (!on) return
         val w = f.rotatedWidth > f.rotatedHeight
-        if (paint == null || w != wide) { if (!making) { making = true; h.post { if (on) try { finish(); dropVideo(); ring.clear(); makeVideo(w) } catch (e: Exception) { dropVideo() }; h.postDelayed({ making = false }, if (paint == null) 5000 else 0) } }; return }
+        if (paint == null || w != wide || made != small) { if (!making) { making = true; h.post { if (on) try { finish(); dropVideo(); ring.clear(); makeVideo(w) } catch (e: Exception) { dropVideo() }; h.postDelayed({ making = false }, if (paint == null) 5000 else 0) } }; return }
         paint?.onFrame(f)
     }
     private fun makeVideo(w: Boolean) {
         val m = MediaCodec.createEncoderByType("video/avc"); venc = m; val my = ++gen
-        val f = MediaFormat.createVideoFormat("video/avc", if (w) 1280 else 720, if (w) 720 else 1280).apply {
+        made = small; val a = if (small) 640 else 1280; val b = if (small) 480 else 720
+        val f = MediaFormat.createVideoFormat("video/avc", if (w) a else b, if (w) b else a).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 1_000_000); setInteger(MediaFormat.KEY_FRAME_RATE, 15); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2) }
+            setInteger(MediaFormat.KEY_BIT_RATE, if (small) 450_000 else 1_000_000); setInteger(MediaFormat.KEY_FRAME_RATE, if (small) 10 else 15); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2) }
         m.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(c: MediaCodec, i: Int) {}
             override fun onOutputFormatChanged(c: MediaCodec, x: MediaFormat) { if (my == gen) vFmt = x }

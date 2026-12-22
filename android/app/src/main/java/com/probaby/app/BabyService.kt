@@ -25,7 +25,15 @@ class BabyService : Service() {
     val cry = CryDetector(); val motion = MotionDetector(); private val motionTap = MotionTap(motion)
     lateinit var clips: Clips; private set; lateinit var recorder: Recorder; private set
     private var mic: RoomMic? = null; private var hot = false; private var beat = 0
-    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { cry.feed(a, n, r, c); recorder.pcm(a, n, r, c) }
+    lateinit var sound: SoundPlayer; private set; lateinit var log: CryLog; private set
+    private var light = false; private var lightEnd = 0L; @Volatile private var talkEnd = 0L; private var lastCry = -1_000_000L
+    val cameraOn get() = capturing
+    /* how many sound packets with a voice in them came from the parents (for the automatic test) */
+    fun heardFromParents(): Long { var n = 0L; for (c in clients.values.toList()) { val w = java.util.concurrent.CountDownLatch(1)
+        (c.peer?.pc ?: (c.link as? Far)?.pc)?.getStats { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { n += (it.members["packetsReceived"] as? Long) ?: 0L }; w.countDown() } ?: w.countDown()
+        w.await(3, java.util.concurrent.TimeUnit.SECONDS) }; return n }
+    val lit get() = light; val talking get() = SystemClock.elapsedRealtime() < talkEnd
+    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { if (!talking) cry.feed(a, n, r, c); recorder.pcm(a, n, r, c) }
     @Volatile private var lastPcm = 0L; @Volatile private var lastReal = 0L; private var micSince = 0L
     var checkSilence = true   // the automatic test has no real microphone
 
@@ -51,7 +59,7 @@ class BabyService : Service() {
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.factory.createVideoSource(false); vTrack = Rtc.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
-        clips = Clips(this); recorder = Recorder(clips); vTrack.addSink(recorder); vTrack.addSink(motionTap); applyZone()
+        clips = Clips(this); recorder = Recorder(clips); recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
         Rtc.onPcm = { a, n1, r, c ->
             val now = SystemClock.elapsedRealtime(); lastPcm = now
             if (!checkSilence || a.any { it.toInt() != 0 }) lastReal = now
@@ -126,6 +134,11 @@ class BabyService : Service() {
             "flip" -> flip()
             "bye" -> if (clients.size == 1) hadParent = false
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
+            "cool" -> { prefs.cool = j.optBoolean("on"); recorder.small = prefs.cool; motion.reset(); restartCam(); recording() }
+            "light" -> light(j.optBoolean("on"))
+            "talk" -> { talkEnd = SystemClock.elapsedRealtime() + if (j.optBoolean("on")) 60_000 else 800; if (j.optBoolean("on")) SoundPlayer.audible(this) }
+            "sound" -> { val k = j.optInt("k").coerceIn(0, 4); cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); sound.play(k, j.optInt("m")) }
+            "log" -> l.send(JSONObject().put("t", "log").put("a", log.json()))
             "zone" -> { prefs.zone = j.optString("z"); applyZone() }
             "data" -> if ((meet != null) != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }
             "sens" -> cry.setSensitivity(j.optInt("v", 1))
@@ -136,7 +149,7 @@ class BabyService : Service() {
     private fun recording() {
         if (inst !== this) return
         val on = prefs.rec > 0 && !hot
-        motionTap.on = prefs.rec >= 2 && on; if (!motionTap.on) motion.reset()
+        motionTap.on = prefs.rec >= 2 && on && !prefs.cool; if (!motionTap.on) motion.reset()
         if (on) recorder.start() else recorder.stop()
         val need = on && clients.isEmpty() && calls.isEmpty()
         if (need && mic == null) mic = RoomMic { a, n, r, c -> hear(a, n, r, c) } else if (!need) { mic?.stop(); mic = null }
@@ -157,11 +170,14 @@ class BabyService : Service() {
     /* alive message + loudness + battery, 3 times a second */
     private val tick = object : Runnable { override fun run() {
         if (inst !== this@BabyService) return
+        val crying = cry.isCrying(); log.tick(crying); if (crying) { lastCry = SystemClock.elapsedRealtime() }
+        if (prefs.cool && prefs.rec in 1..2) camera()
+        if (light && SystemClock.elapsedRealtime() > lightEnd) light(false)
         if (prefs.rec > 0) { recorder.tick(prefs.rec, prefs.recGb * 1_000_000_000L, cry.isCrying(), motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)
@@ -169,10 +185,11 @@ class BabyService : Service() {
 
     /* the camera only runs when somebody is watching */
     private fun camera() {
-        val want = inst === this && (wantPreview || (prefs.rec > 0 && !hot) || clients.values.any { it.video })
+        val want = inst === this && (wantPreview || (prefs.rec > 0 && !hot && (!prefs.cool || prefs.rec == 3 || SystemClock.elapsedRealtime() - lastCry < Recorder.CRY_TAIL)) || clients.values.any { it.video })
         if (want == capturing) return
         capturing = want
         if (want) startCam() else stopCam()
+        relight()
     }
     private fun startCam() {
         try {
@@ -181,18 +198,23 @@ class BabyService : Service() {
             val cap = en.createCapturer(name, null) ?: return
             val h = SurfaceTextureHelper.create("pb-cam", Rtc.egl.eglBaseContext)
             cap.initialize(h, applicationContext, vSource.capturerObserver)
-            cap.startCapture(1280, 720, 15)   // 15 a second lets the camera take in more light in a dark room
+            if (prefs.cool) cap.startCapture(640, 480, 10) else cap.startCapture(1280, 720, 15)   // 15 a second lets the camera take in more light in a dark room
             capturer = cap; helper = h
         } catch (e: Exception) { stopCam() }
     }
     private fun stopCam() { try { capturer?.stopCapture() } catch (e: Exception) {}; try { capturer?.dispose() } catch (e: Exception) {}; try { helper?.dispose() } catch (e: Exception) {}; capturer = null; helper = null }
-    fun flip() { prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); if (capturing) { stopCam(); startCam() }; onChange?.invoke() }
+    private fun restartCam() { if (capturing) { stopCam(); startCam() }; relight() }
+    /* opening or closing the camera switches the light off, so switch it on again */
+    private fun relight() { if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, if (prefs.cool) 10 else 15, true) }, d) }
+    private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, if (prefs.cool) 10 else 15, light) }
+    fun flip() { prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
 
     override fun onDestroy() {
         if (!up) { super.onDestroy(); return }
         inst = null; main.removeCallbacksAndMessages(null); Rtc.onPcm = null
         try { server?.close() } catch (e: Exception) {}; announce?.stop(); meet?.stop(); calls.toList().forEach { it.close() }
         clients.values.toList().forEach { it.link.close(); it.peer?.close() }; clients.clear()
+        sound.play(0, 0); if (light) light(false)
         mic?.stop(); recorder.close(); stopCam(); hold.release(); awake.release()
         onChange?.invoke(); super.onDestroy()
     }

@@ -98,6 +98,33 @@ class LoopTest {
         ui { ParentService.inst!!.rec(3, 2) }; until("always on", 10) { BabyService.inst!!.recState == "WRITING" }; assertNull(ParentService.inst!!.alarm)
         ui { ParentService.inst!!.rec(0, 2) }; until("off", 10) { BabyService.inst!!.recState == "OFF" }
 
+        // talk: the baby phone really receives the parent's voice, and only while held
+        fun heard() = BabyService.inst!!.heardFromParents()
+        val h0 = heard(); Thread.sleep(2000); val idle = heard() - h0
+        ui { ParentService.inst!!.talk(true) }; until("talking", 5) { BabyService.inst!!.talking }; Thread.sleep(3000); val h1 = heard(); shot("13-talk"); ui { ParentService.inst!!.talk(false) }
+        assertTrue("voice $idle -> ${h1 - h0}", h1 - h0 > idle + 50); Thread.sleep(1500); val h2 = heard(); Thread.sleep(1500); assertTrue("mic closed", heard() - h2 < 20); assertFalse(BabyService.inst!!.talking)
+        // sleep sound, light answer, cry log
+        tap("Bunyi tidur"); tap("Lagu tidur"); until("lullaby", 5) { BabyService.inst!!.sound.kind == 4 }; shot("14-sleep"); tap("Lagu tidur"); until("quiet", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(500)
+        ui { ParentService.inst!!.light(true) }; Thread.sleep(1500); ui { ParentService.inst!!.light(false) }; until("light off", 5) { !BabyService.inst!!.lit }
+        go(LogActivity::class.java); until("log", 10) { (ParentService.inst!!.log?.length() ?: 0) > 0 }; shot("15-log")
+        c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(1500)
+        tap("Lagi"); shot("16-more")
+        // cool mode: small video still arrives; the recording camera sleeps until a cry, then records
+        ui { ParentService.inst!!.cool(true) }; Thread.sleep(3000); val f3 = ParentService.inst!!.video.frames; until("video in cool mode", 20) { ParentService.inst!!.video.frames > f3 + 10 }
+        val n0 = BabyService.inst!!.clips.list().size; ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); ui { ParentService.inst!!.rec(1, 2) }
+        until("camera asleep", 25) { !BabyService.inst!!.cameraOn }
+        ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        until("camera woke", 5) { BabyService.inst!!.cameraOn }; Recorder.CRY_TAIL = 8000; until("cool clip", 40) { BabyService.inst!!.clips.list().size > n0 }; Recorder.CRY_TAIL = 4000
+        ui { ParentService.inst!!.ok(); ParentService.inst!!.rec(0, 2); ParentService.inst!!.cool(false) }
+        c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(2000)
+        // three parent phones at once
+        val more = (1..2).map { val seen = Tap(); var pr: Peer? = null; val h = android.os.Handler(android.os.Looper.getMainLooper())
+            val l = Link(java.net.Socket(p.ip, p.port), false, Wire.unb64(p.key), { l, _ -> h.post { pr = Peer(l, { tr -> if (tr is org.webrtc.VideoTrack) tr.addSink(seen) }, {}); l.send(org.json.JSONObject().put("t", "video").put("on", true)) } }, { l, j -> h.post { pr?.take(j) } }, { })
+            l.start(); Thread { while (!l.closed) { l.send(org.json.JSONObject().put("t", "ping")); Thread.sleep(2000) } }.start(); Triple(l, seen) { pr?.close() } }
+        until("three parents", 15) { BabyService.inst!!.parents == 3 }; until("all see video", 30) { more.all { it.second.frames > 10 } }
+        val f4 = ParentService.inst!!.video.frames; until("first still sees", 15) { ParentService.inst!!.video.frames > f4 + 5 }
+        more.forEach { it.first.close(); ui { it.third() } }; until("one parent", 15) { BabyService.inst!!.parents == 1 }
+
         // data mode: leave the WiFi path, meet over the internet (a local stand-in for the real database)
         ui { ParentService.inst!!.data(true) }; until("baby data on", 10) { Prefs(c).data }; Thread.sleep(3000)
         ui { ParentService.farOnly = true; ParentService.inst!!.hangUp() }

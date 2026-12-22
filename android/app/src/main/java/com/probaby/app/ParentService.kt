@@ -32,6 +32,8 @@ class ParentService : Service() {
     private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
+    var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set
+    private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
     var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set
     @Volatile private var nextFar = 0L; private var farFails = 0
     val video = Tap(); private var audio: AudioTrack? = null
@@ -84,7 +86,7 @@ class ParentService : Service() {
         main.post {
             if (!run) { end.countDown(); return@post }
             val f = Far({ tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
-            link = f; val id = Wire.random(12)
+            link = f; pcNow = f.pc; val id = Wire.random(12)
             f.offer { sdp -> meet.ask(id, sdp) { a -> f.accept(a) } }
         }
         while (!end.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
@@ -103,7 +105,7 @@ class ParentService : Service() {
         peer = Peer(l, { tr ->
             track(tr)
         }, { ok -> if (ok) live() else l.close() })
-        hello()
+        pcNow = peer?.pc; hello()
     }
     private fun track(tr: org.webrtc.MediaStreamTrack) { if (tr is VideoTrack) tr.addSink(video); if (tr is AudioTrack) { audio = tr; applySound() } }
     private fun hello() {
@@ -122,14 +124,16 @@ class ParentService : Service() {
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
-        link = null; peer?.close(); peer = null; audio = null; level = 0
+        link = null; talking = false; pcNow = null; peer?.close(); peer = null; audio = null; level = 0
         if (on) downSince = SystemClock.elapsedRealtime()
         on = false; status()
     }
     private fun msg(l: Line, j: JSONObject) {
         if (link !== l || peer?.take(j) == true) return
         if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
+        if (j.optString("t") == "log") { log = j.optJSONArray("a"); return }
         if (j.optString("t") != "st") return
+        cool = j.optBoolean("cl"); heat = j.optInt("tp"); sound = j.optInt("sn"); light = j.optInt("lt", -1)
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
@@ -151,10 +155,22 @@ class ParentService : Service() {
     /* ---- commands from the screen ---- */
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun sens(v: Int) { prefs.sens = v; tell(JSONObject().put("t", "sens").put("v", v)) }
+    /* hold to talk: the microphone is open only while the button is down; the room is muted meanwhile, so nothing echoes */
+    fun talk(v: Boolean) {
+        if (v == talking || (v && !on)) return
+        val s = pcNow?.let { Rtc.talkSender(it) }; if (v && s == null) return
+        talking = v; tell(JSONObject().put("t", "talk").put("on", v))
+        try { s?.setTrack(if (v) voice ?: Rtc.voice().also { voice = it } else null, false) } catch (e: Exception) {}
+        if (v) applySound() else main.postDelayed({ applySound() }, 700); onChange?.invoke()
+    }
+    fun cool(v: Boolean) { cool = v; tell(JSONObject().put("t", "cool").put("on", v)) }
+    fun light(v: Boolean) { light = if (v) 1 else 0; tell(JSONObject().put("t", "light").put("on", v)) }
+    fun sleep(k: Int) { sound = k; tell(JSONObject().put("t", "sound").put("k", k).put("v", prefs.sndVol).put("m", prefs.sndMin)) }
+    fun askLog() { tell(JSONObject().put("t", "log")) }
     fun rec(m: Int, gb: Int) { recMode = m; recGb = gb; tell(JSONObject().put("t", "rec").put("m", m).put("gb", gb)) }
     fun area(z: String) { zone = z; tell(JSONObject().put("t", "zone").put("z", z)) }
     fun sound(v: Boolean) { prefs.sound = v; applySound(); onChange?.invoke() }
-    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null) 1.0 else 0.0) } catch (e: Exception) {} }
+    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !talking) 1.0 else 0.0) } catch (e: Exception) {} }
 
     /* ---- alarm ---- */
     fun ring(a: Alarm) {

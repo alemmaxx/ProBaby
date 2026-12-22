@@ -43,6 +43,10 @@ object Rtc {
         return factory.createAudioTrack("pb-a", factory.createAudioSource(mc))
     }
 
+    /* parent's voice: normal call clean-up */
+    fun voice(): AudioTrack = factory.createAudioTrack("pb-t", factory.createAudioSource(MediaConstraints().apply { for (k in listOf("googNoiseSuppression", "googAutoGainControl", "googHighpassFilter")) mandatory.add(MediaConstraints.KeyValuePair(k, "true")) }))
+    fun talkSender(pc: PeerConnection): RtpSender? = try { pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO }?.sender } catch (e: Exception) { null }
+
     open class Sdp : SdpObserver {
         override fun onCreateSuccess(d: SessionDescription) {}
         override fun onSetSuccess() {}
@@ -98,6 +102,7 @@ class Peer(private val link: Link, private val onTrack: (MediaStreamTrack) -> Un
             "offer" -> pc.setRemoteDescription(object : Rtc.Sdp() {
                 override fun onSetSuccess() {
                     main.post { flush() }
+                    pc.transceivers.forEach { if (it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO) it.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV) }
                     pc.createAnswer(object : Rtc.Sdp() {
                         override fun onCreateSuccess(d: SessionDescription) { pc.setLocalDescription(Rtc.Sdp(), d); link.send(JSONObject().put("t", "answer").put("s", d.description)) }
                     }, MediaConstraints())

@@ -28,10 +28,11 @@ class ParentActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
-    private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn; private lateinit var bSens: IconBtn
-    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bData: IconBtn; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
+    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
+    private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val scan = registerForActivityResult(ScanContract()) { r ->
         val s = r.contents ?: return@registerForActivityResult
         val p = Pair.parse(s)
@@ -42,7 +43,7 @@ class ParentActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); prefs = Prefs(this); Lang.en = prefs.en
         if (prefs.pair == null) welcome() else begin(false)
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (built) moveTaskToBack(true) else finish() } })
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else if (built) moveTaskToBack(true) else finish() } })
     }
     private fun scanNow() = scan.launch(ScanOptions().setCaptureActivity(ScanActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true).setPrompt(t("Imbas QR pada telefon bayi", "Scan the QR on the baby phone")))
 
@@ -72,27 +73,61 @@ class ParentActivity : AppCompatActivity() {
         cover = txt("", 16, C.SOFT).apply { gravity = Gravity.CENTER; background = box(C.CARD, 4); setPadding(dp(30), 0, dp(30), 0); setLineSpacing(dp(6).toFloat(), 1f) }
         stage.addView(cover, FrameLayout.LayoutParams(FILL, FILL))
         bar = SoundBar(this); r.addView(bar, lp(FILL, dp(56), t = dp(10), b = dp(10)))
-        fun line(vararg v: View) { val a = row(); v.forEach { a.addView(it, lp(0, WRAP, 1f, l = dp(4), r = dp(4))) }; r.addView(a, lp(FILL, WRAP, b = dp(8))) }
+        fun line(vararg v: View) { val a = row(); v.forEach { a.addView(it, lp(0, WRAP, 1f, l = dp(3), r = dp(3))) }; r.addView(a, lp(FILL, WRAP, b = dp(8))) }
         bVideo = IconBtn(this, R.drawable.ic_video, "Video") { video = !video; videoAt = android.os.SystemClock.elapsedRealtime(); refresh() }
         bSound = IconBtn(this, R.drawable.ic_sound, t("Suara", "Sound")) { ParentService.inst?.sound(!prefs.sound) }
-        bSens = IconBtn(this, R.drawable.ic_ear, "") { ParentService.inst?.sens((prefs.sens + 1) % 3); refresh() }
+        bTalk = IconBtn(this, R.drawable.ic_mic, t("Cakap", "Talk")) {}
+        bTalk.setOnTouchListener { v, e -> when (e.action) {
+            android.view.MotionEvent.ACTION_DOWN -> { v.isPressed = true; if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != 0) mic.launch(Manifest.permission.RECORD_AUDIO) else { ParentService.inst?.talk(true); refresh() } }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false; if (ParentService.inst?.talking != true && e.action == android.view.MotionEvent.ACTION_UP) Toast.makeText(this, t("Tekan lama untuk cakap", "Hold to talk"), Toast.LENGTH_SHORT).show(); ParentService.inst?.talk(false); refresh() } }; true }
+        bLight = IconBtn(this, R.drawable.ic_lamp, t("Lampu", "Light")) { val s = ParentService.inst
+            if (s?.light == -1) Toast.makeText(this, t("Telefon bayi tiada lampu", "The baby phone has no light"), Toast.LENGTH_SHORT).show()
+            else if (s?.light == 1) { s.light(false); refresh() } else ask(t("Jangan hala lampu ke mata bayi", "Never point the light at the baby's eyes"), t("Hidupkan", "Turn on")) { s?.light(true); refresh() } }
+        bSleep = IconBtn(this, R.drawable.ic_note, t("Bunyi tidur", "Sleep")) { sleepSheet() }
         bRec = IconBtn(this, R.drawable.ic_rec, t("Rakaman", "Record")) { startActivity(Intent(this, RecActivity::class.java)) }
-        bData = IconBtn(this, R.drawable.ic_data, "Data") { val s = ParentService.inst
-            if (prefs.data) { s?.data(false); refresh() }
-            else if (s?.on != true) Toast.makeText(this, t("Sambung di WiFi rumah dulu", "Connect on home WiFi first"), Toast.LENGTH_LONG).show()
-            else ask(t("Guna data bila di luar rumah?", "Use data when away from home?"), t("Hidupkan", "Turn on")) { s.data(true); refresh() } }
-        line(bVideo, bSound, IconBtn(this, R.drawable.ic_flip, t("Kamera", "Camera")) { ParentService.inst?.flip() }); line(bSens, bRec, bData)
-        val b = row(); fun small(s: String, on: () -> Unit) = b.addView(txt(s, 14, C.SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(8)); setOnClickListener { on() } }, lp(0, WRAP, 1f))
-        small(t("Uji penggera", "Test alarm")) { ParentService.inst?.ring(ParentService.Alarm.TEST) }
-        small(t("Tukar telefon", "Change phone")) { scanNow() }
-        small(t("Henti", "Stop")) { ask(t("Henti mendengar bayi?", "Stop listening to baby?"), t("Henti", "Stop")) { ParentService.inst?.halt(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
-        r.addView(b); f.addView(r, FrameLayout.LayoutParams(FILL, FILL))
+        line(bVideo, bSound, bTalk, bLight)
+        line(bSleep, bRec, IconBtn(this, R.drawable.ic_more, t("Lagi", "More")) { moreSheet() },
+            IconBtn(this, R.drawable.ic_stop, t("Henti", "Stop")) { ask(t("Henti mendengar bayi?", "Stop listening to baby?"), t("Henti", "Stop")) { ParentService.inst?.halt(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } })
+        f.addView(r, FrameLayout.LayoutParams(FILL, FILL)); root = f
         alarm = col().apply { gravity = Gravity.CENTER; setBackgroundColor(C.ROSE); setPadding(dp(28), 0, dp(28), 0); isClickable = true; visibility = View.GONE
             addView(icon(R.drawable.ic_bell, C.NIGHT), lp(dp(96), dp(96)))
             alarmText = txt("", 30, C.NIGHT, true).apply { gravity = Gravity.CENTER }; addView(alarmText, lp(FILL, WRAP, t = dp(20), b = dp(36)))
             addView(big("OK", C.NIGHT, C.CREAM) { ParentService.inst?.ok() }, lp(FILL, dp(72))) }
         f.addView(alarm, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
+
+    /* ---- sheets from the bottom ---- */
+    private fun close() { sheet?.let { root.removeView(it) }; sheet = null }
+    private fun open(title: String, fill: LinearLayout.() -> Unit) {
+        close(); val shade = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { close() } }
+        val c = col().apply { background = box(C.CARD, 26); setPadding(dp(20), dp(20), dp(20), dp(20)); isClickable = true; addView(txt(title, 20, C.CREAM, true), lp(FILL, WRAP, b = dp(10))); fill() }
+        shade.addView(c, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(10)) }); root.addView(shade, FrameLayout.LayoutParams(FILL, FILL)); sheet = shade
+    }
+    private fun LinearLayout.item(a: String, b: String, on: () -> Unit) = addView(row().apply { minimumHeight = dp(54); contentDescription = a; background = tapBox(C.CARD, 12); setOnClickListener { on() }
+        addView(txt(a, 17, C.CREAM), lp(0, WRAP, 1f)); addView(txt(b, 15, C.LAMP, true)) }, lp(FILL, WRAP))
+    private fun LinearLayout.chips(names: List<String>, at: Int, on: (Int) -> Unit) = addView(row().apply { names.forEachIndexed { i, x -> addView(txt(x, 14, if (i == at) C.NIGHT else C.CREAM, true).apply { gravity = Gravity.CENTER; background = tapBox(if (i == at) C.LAMP else C.CARD2, 14); minHeight = dp(46); setOnClickListener { on(i) } }, lp(0, WRAP, 1f, l = dp(3), r = dp(3))) } }, lp(FILL, WRAP, t = dp(8)))
+
+    private fun sleepSheet() { val s = ParentService.inst; if (s?.on != true) return
+        open(t("Bunyi tidur", "Sleep sound")) {
+            for (k in 1..4) item(SoundPlayer.name(k), if (s.sound == k) t("Main", "Playing") else "") { s.sleep(if (s.sound == k) 0 else k); sleepSheet() }
+            chips(listOf(t("Perlahan", "Soft"), t("Sederhana", "Medium"), t("Kuat", "Loud")), prefs.sndVol) { prefs.sndVol = it; if (s.sound > 0) s.sleep(s.sound); sleepSheet() }
+            val m = listOf(15, 30, 60, 0); chips(listOf("15 min", "30 min", "60 min", t("Terus", "No end")), m.indexOf(prefs.sndMin)) { prefs.sndMin = m[it]; if (s.sound > 0) s.sleep(s.sound); sleepSheet() }
+            addView(txt(t("Letak telefon 2 meter dari bayi", "Keep the phone 2 metres from the baby"), 13, C.SOFT), lp(FILL, WRAP, t = dp(12)))
+        } }
+    private fun moreSheet() { val s = ParentService.inst; fun st(b: Boolean) = if (b) t("Hidup", "On") else t("Tutup", "Off")
+        fun need(f: (ParentService) -> Unit) { if (s?.on == true) f(s) else Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show() }
+        open(t("Lagi", "More")) {
+            item(t("Mod Sejuk", "Cool mode"), st(s?.cool == true)) { need { if (it.cool) { it.cool(false); moreSheet() } else ask(t("Video lebih kecil. Kamera rakaman hidup hanya bila bayi menangis.", "Smaller video. The recording camera wakes only when the baby cries."), t("Hidupkan", "Turn on")) { it.cool(true); moreSheet() } } }
+            item(t("Kepekaan", "Sensitivity"), arrayOf(t("Rendah", "Low"), t("Sederhana", "Medium"), t("Tinggi", "High"))[prefs.sens]) { s?.sens((prefs.sens + 1) % 3); moreSheet() }
+            item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
+            item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
+            item("Data", st(prefs.data)) {
+                if (prefs.data) { s?.data(false); moreSheet() }
+                else if (s?.on != true) Toast.makeText(context, t("Sambung di WiFi rumah dulu", "Connect on home WiFi first"), Toast.LENGTH_LONG).show()
+                else ask(t("Guna data bila di luar rumah?", "Use data when away from home?"), t("Hidupkan", "Turn on")) { s.data(true); moreSheet() } }
+            item(t("Uji penggera", "Test alarm"), "") { close(); s?.ring(ParentService.Alarm.TEST) }
+            item(t("Tukar telefon", "Change phone"), "") { close(); scanNow() }
+        } }
 
     /* choose the bed area on the live picture */
     private fun pickZone() {
@@ -116,15 +151,16 @@ class ParentActivity : AppCompatActivity() {
         val s = ParentService.inst
         if (s == null) { status.text = t("Menyambung…", "Connecting…"); return }
         if (s.on && s.isFar != wasFar) { wasFar = s.isFar; video = !wasFar }
-        bData.set(prefs.data); bRec.set(s.on && s.recMode > 0)
+        bTalk.set(s.talking); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
         // on data the video closes by itself after 2 minutes
         if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > 120_000) video = false
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
         status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else t("Menyambung…", "Connecting…")
+        if (s.talking) status.text = t("Bercakap…", "Talking…")
         status.setTextColor(if (s.on) C.MINT else C.LAMP)
-        bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") else ""
-        bat.setTextColor(if (s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)
+        bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") + (if (s.heat > 0) "  ${s.heat}°C" else "") else ""
+        bat.setTextColor(if (s.heat >= 43 || s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)
         val mine = Update.code(this); val differs = s.on && s.babyVersion != mine
         old.visibility = if (differs) View.VISIBLE else View.GONE
         if (differs) old.text = if (s.babyVersion < mine) t("Kemas kini telefon bayi", "Update the baby phone") else t("Kemas kini telefon ini", "Update this phone")
@@ -144,13 +180,13 @@ class ParentActivity : AppCompatActivity() {
         }
         bVideo.set(video); bSound.set(prefs.sound)
         bSens.set(false, arrayOf(t("Rendah", "Low"), t("Sederhana", "Medium"), t("Tinggi", "High"))[prefs.sens])
-        val a = s.alarm; alarm.visibility = if (a == null) View.GONE else View.VISIBLE; if (a != null) alarmText.text = s.alarmText(a)
+        val a = s.alarm; if (a != null) close(); alarm.visibility = if (a == null) View.GONE else View.VISIBLE; if (a != null) alarmText.text = s.alarmText(a)
         if (a != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // the big alarm must sit above the video
         view?.visibility = if (a == null) View.VISIBLE else View.INVISIBLE
     }
     private val poll = object : Runnable { override fun run() { if (!visible) return; if (built) { refresh(); ParentService.inst?.let { bar.push(if (it.on) it.level else 0) } }; window.decorView.postDelayed(this, 400) } }
     override fun onStart() { super.onStart(); visible = true; ParentService.inst?.retry(); window.decorView.post(poll) }
-    override fun onStop() { super.onStop(); visible = false; window.decorView.removeCallbacks(poll); ParentService.inst?.watching = false }
+    override fun onStop() { super.onStop(); visible = false; ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.watching = false }
     override fun onDestroy() { ParentService.inst?.video?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
 }
