@@ -97,15 +97,17 @@ class ParentService : Service() {
             if (!run) { end.countDown(); return@post }
             val f = Far(Rtc.parent, { tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; farTrouble = Trouble.NONE; if (!Pro.paid(this)) Pro.startTrial(this); if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
             link = f; pcNow = f.pc; val id = Wire.random(12)
-            f.offer { sdp -> meet.ask(id, sdp) { a -> reply = true; f.accept(a) } }
+            android.util.Log.i("pbfar", "parent: try ${farFails + 1}")
+            f.offer { sdp -> android.util.Log.i("pbfar", "parent: note left"); meet.ask(id, sdp) { a -> if (!reply) android.util.Log.i("pbfar", "parent: reply"); reply = true; f.accept(a) } }
+            main.postDelayed({ if (!reply && !up) f.close() }, 14_000)      // nobody answered: do not wait for the full time
         }
         while (!end.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
             if (!run) break
             if (Net.wifiIp() != null) lan(p)?.let { s -> try { s.close() } catch (e: Exception) {}; link?.close() }
         }
         main.post { meet.stop() }
-        // each failure waits longer (15 s up to 5 min): saves battery, data and cost
-        if (up) { farFails = 0; nextFar = 0 } else if (run) { farTrouble = if (reply) Trouble.DATA else Trouble.AWAY; trouble = farTrouble; nextFar = SystemClock.elapsedRealtime() + minOf(300_000L, 15_000L shl minOf(farFails++, 5)) }
+        // three quick tries, then each failure waits longer (15 s up to 5 min): saves battery, data and cost
+        if (up) { farFails = 0; nextFar = 0 } else if (run) { farTrouble = if (reply) Trouble.DATA else Trouble.AWAY; trouble = farTrouble; val n = farFails++; nextFar = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(300_000L, 15_000L shl minOf(n - 3, 5)) }
     }
     private fun dial(ip: String, port: Int): Socket? { val s = Socket(); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
 

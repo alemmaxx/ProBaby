@@ -55,7 +55,7 @@ class Meet(c: Context, private val key: String) {
             val q = s.getString("p"); if (q != null && q != asked && s.getString("pa") != q) { asked = q; doc.set(mapOf("pa" to q, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
             val id = s.getString("oi") ?: return@addSnapshotListener
             if (id == last || s.getString("ai") == id) return@addSnapshotListener
-            last = id
+            last = id; android.util.Log.i("pbfar", "baby: note found")
             try { on(id, box(true, id).open(s.getString("o")!!)) } catch (e: Exception) {}
         }
     }
@@ -74,7 +74,7 @@ class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, p
         .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
     val pc: PeerConnection = engine.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
         override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
-        override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) { if (s == PeerConnection.IceConnectionState.FAILED) main.post { close() } }
+        override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) { android.util.Log.i("pbfar", "ice $s"); if (s == PeerConnection.IceConnectionState.FAILED) main.post { close() } }
         override fun onIceConnectionReceivingChange(b: Boolean) {}
         override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) { if (s == PeerConnection.IceGatheringState.COMPLETE) main.post { done() } }
         override fun onIceCandidate(c: IceCandidate) {}
@@ -88,7 +88,7 @@ class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, p
     })!!
     /* gives up after 30 s without a connection, or 12 s of silence later */
     private val watch = object : Runnable { override fun run() { if (closed) return
-        if (SystemClock.elapsedRealtime() - heard > (if (ready) 12_000 else 30_000)) close() else main.postDelayed(this, 1000) } }
+        if (SystemClock.elapsedRealtime() - heard > (if (ready) 12_000 else 22_000)) close() else main.postDelayed(this, 1000) } }
     init { main.postDelayed(watch, 1000) }
 
     private fun done() { val g = gathered; gathered = null; if (!closed) g?.invoke() }

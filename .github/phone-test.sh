@@ -43,5 +43,5 @@ idle() {
   done
 }
 (swipe; idle) 2>&1 | tee shots/swipe.txt
-adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt
+adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt; adb logcat -d -s pbfar:I pb:I | tail -200 > shots/far.txt
 grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 3 ]
