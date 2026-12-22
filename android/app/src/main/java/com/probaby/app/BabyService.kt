@@ -167,6 +167,8 @@ class BabyService : Service() {
     }
     val recState get() = if (prefs.rec == 0) "OFF" else if (hot) "HOT" else recorder.state.name
 
+    private val model = (if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else Build.MANUFACTURER + " " + Build.MODEL).replaceFirstChar { it.uppercase() }.take(24)
+
     /* alive message + loudness + battery, 3 times a second */
     private val tick = object : Runnable { override fun run() {
         if (inst !== this@BabyService) return
@@ -177,7 +179,7 @@ class BabyService : Service() {
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)

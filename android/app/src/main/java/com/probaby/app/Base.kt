@@ -28,7 +28,18 @@ class Prefs(c: Context) {
     val babyKey: String get() = p.getString("key", null) ?: Wire.random(16).also { p.edit().putString("key", it).apply() }
     var front get() = p.getBoolean("front", false); set(v) { p.edit().putBoolean("front", v).apply() }
     /* parent phone: the baby phone it is paired with */
-    var pair: Pair? get() = Pair.parse(p.getString("pair", "") ?: ""); set(v) { p.edit().putString("pair", v?.text() ?: "").apply() }
+    var pair: Pair? get() = Pair.parse(p.getString("pair", "") ?: ""); set(v) { p.edit().putString("pair", v?.text() ?: "").apply(); if (v != null) keep(v) }
+    /* every baby phone this parent phone has connected to; no need to scan again */
+    class Cam(val pair: Pair, val name: String)
+    private fun raw() = try { org.json.JSONArray(p.getString("cams", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+    private fun all(): List<org.json.JSONObject> { val a = raw(); return (0 until a.length()).map { a.getJSONObject(it) } }
+    private fun save(l: List<org.json.JSONObject>) { p.edit().putString("cams", org.json.JSONArray(l).toString()).apply() }
+    private fun idOf(j: org.json.JSONObject) = Pair.parse(j.optString("p"))?.id
+    @Synchronized private fun keep(v: Pair) { val l = all(); val o = l.firstOrNull { idOf(it) == v.id }; if (o != null) { if (o.optString("p") != v.text()) { o.put("p", v.text()); save(l) } } else save(l + org.json.JSONObject().put("p", v.text())) }
+    fun cams(): List<Cam> { pair?.let { keep(it) }; return all().mapIndexedNotNull { i, j -> Pair.parse(j.optString("p"))?.let { Cam(it, j.optString("n").ifEmpty { t("Kamera", "Camera") + " ${i + 1}" }) } } }
+    /* the phone's own model name, until the parent types a better one */
+    @Synchronized fun name(id: String, n: String, typed: Boolean) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; val x = n.trim().take(24); if (x.isEmpty() || (!typed && o.optBoolean("c")) || (o.optString("n") == x && o.optBoolean("c") == typed)) return; o.put("n", x).put("c", typed); save(l) }
+    @Synchronized fun forget(id: String) { save(all().filter { idOf(it) != id }); if (pair?.id == id) pair = null }
     /* also connect over the internet when away from home */
     var data get() = p.getBoolean("data", false); set(v) { p.edit().putBoolean("data", v).apply() }
     /* baby phone: recording. 0 off, 1 sound, 2 sound + movement, 3 always */

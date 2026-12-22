@@ -34,7 +34,7 @@ class ParentService : Service() {
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
     var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set
     private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
-    var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set
+    var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set; private var named: Line? = null
     @Volatile private var nextFar = 0L; private var farFails = 0
     val video = Tap(); private var audio: AudioTrack? = null
     var alarm: Alarm? = null; private set
@@ -136,7 +136,7 @@ class ParentService : Service() {
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); heat = j.optInt("tp"); sound = j.optInt("sn"); light = j.optInt("lt", -1)
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
-        babyVersion = j.optInt("v"); recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
+        babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
         if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)

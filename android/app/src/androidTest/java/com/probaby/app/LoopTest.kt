@@ -77,6 +77,15 @@ class LoopTest {
         ui { ParentService.inst!!.hangUp() }; until("dropped", 5) { !ParentService.inst!!.on }; until("rejoined", 30) { ParentService.inst!!.on }
         val f2 = ParentService.inst!!.video.frames; until("video after a break", 25) { ParentService.inst!!.video.frames > f2 + 10 }
 
+        // saved cameras: online or not, and switching without a scan
+        val real = Prefs(c).pair!!; val gone = Pair("goneCam1", Wire.random(16), "10.0.2.99", 47815); Prefs(c).pair = gone; Prefs(c).name(gone.id, "Bilik lama", true); Prefs(c).pair = real
+        assertEquals(2, Prefs(c).cams().size); assertTrue(Prefs(c).cams().any { it.pair.id == real.id && !it.name.startsWith("Kamera") }); val rn = Prefs(c).cams().first { it.pair.id == real.id }.name
+        tap("Pilih kamera"); until("list shows both", 20) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") && find(ins.uiAutomation.rootInActiveWindow, "○ Tak online") }; shot("4b-cams")
+        tap("Bilik lama"); until("confirm", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Tukar") }; until("other camera chosen", 15) { Prefs(c).pair?.id == gone.id && ParentService.inst?.on == false }; Thread.sleep(1500)
+        tap("Pilih kamera"); until("real one seen online from the list", 25) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") }; tap(rn); until("back without a scan", 40) { ParentService.inst?.on == true }
+        assertTrue(Finder.wifi(c, real)); assertFalse("wrong key is not online", Finder.wifi(c, real.copy(key = Wire.random(16))))
+        ui { Prefs(c).forget(gone.id) }; assertEquals(1, Prefs(c).cams().size)
+
         // recording: starts by itself on a cry, with the seconds before it; the parent can fetch it
         Recorder.CRY_TAIL = 4000; ui { ParentService.inst!!.rec(1, 2) }; until("camera for recording", 15) { BabyService.inst!!.recState == "READY" }; Thread.sleep(9000)
         assertEquals(0, BabyService.inst!!.clips.list().size)
@@ -159,6 +168,7 @@ class LoopTest {
         ui { ParentService.inst!!.ok() }; Thread.sleep(1500); tap("Video")
         val f1 = ParentService.inst!!.video.frames; until("video on data", 25) { ParentService.inst!!.video.frames > f1 + 10 }
         shot("8-datavideo")
+        assertTrue("seen online over data", Finder.data(c, real)); assertFalse(Finder.data(c, gone))
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")
         // swiped away while working: both go on

@@ -29,7 +29,7 @@ class ParentActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
-    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private lateinit var adder: View; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private lateinit var adder: View; private lateinit var cam: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -60,7 +60,7 @@ class ParentActivity : AppCompatActivity() {
     }
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
-        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
+        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; r.addView(cam, lp(WRAP, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
@@ -98,7 +98,7 @@ class ParentActivity : AppCompatActivity() {
     }
 
     /* ---- sheets from the bottom ---- */
-    private fun close() { sheet?.let { root.removeView(it) }; sheet = null }
+    private fun close() { finder?.stop(); finder = null; sheet?.let { root.removeView(it) }; sheet = null }
     private fun open(title: String, fill: LinearLayout.() -> Unit) {
         close(); val shade = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { close() } }
         val c = col().apply { background = box(C.CARD, 26); setPadding(dp(20), dp(20), dp(20), dp(20)); isClickable = true; addView(txt(title, 20, C.CREAM, true), lp(FILL, WRAP, b = dp(10))); fill() }
@@ -107,6 +107,35 @@ class ParentActivity : AppCompatActivity() {
     private fun LinearLayout.item(a: String, b: String, on: () -> Unit) = addView(row().apply { minimumHeight = dp(54); contentDescription = a; background = tapBox(C.CARD, 12); setOnClickListener { on() }
         addView(txt(a, 17, C.CREAM), lp(0, WRAP, 1f)); addView(txt(b, 15, C.LAMP, true)) }, lp(FILL, WRAP))
     private fun LinearLayout.chips(names: List<String>, at: Int, on: (Int) -> Unit) = addView(row().apply { names.forEachIndexed { i, x -> addView(txt(x, 14, if (i == at) C.NIGHT else C.CREAM, true).apply { gravity = Gravity.CENTER; background = tapBox(if (i == at) C.LAMP else C.CARD2, 14); minHeight = dp(46); setOnClickListener { on(i) } }, lp(0, WRAP, 1f, l = dp(3), r = dp(3))) } }, lp(FILL, WRAP, t = dp(8)))
+
+    private val camName get() = prefs.pair?.let { p -> prefs.cams().firstOrNull { it.pair.id == p.id }?.name } ?: ""
+    /* saved baby phones: tap one to listen to it */
+    private fun camSheet() {
+        val cams = prefs.cams(); val rows = HashMap<String, TextView>(); val find = Finder(this) { paintCams(rows) }
+        open(t("Kamera bayi", "Baby cameras")) {
+            cams.forEach { k -> val id = k.pair.id
+                addView(row().apply { minimumHeight = dp(64); background = tapBox(if (id == prefs.pair?.id) C.CARD2 else C.CARD, 16); setPadding(dp(14), 0, dp(4), 0); contentDescription = k.name; setOnClickListener { pick(k) }
+                    addView(col().apply { addView(txt(k.name, 17, C.CREAM, true)); val s = txt("", 14, C.SOFT); rows[id] = s; addView(s) }, lp(0, WRAP, 1f))
+                    addView(icon(R.drawable.ic_more, C.SOFT).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = t("Ubah", "Edit") + " " + k.name; setOnClickListener { editCam(k) } }, lp(dp(48), dp(48))) }, lp(FILL, WRAP, b = dp(6))) }
+            if (cams.isEmpty()) addView(txt(t("Belum ada kamera", "No camera yet"), 16, C.SOFT), lp(FILL, WRAP, b = dp(6)))
+            addView(big(t("+ Tambah kamera", "+ Add camera"), C.LAMP, C.NIGHT) { close(); scanNow() }, lp(FILL, WRAP, t = dp(8)))
+        }
+        finder = find; find.start(cams.filter { it.pair.id != prefs.pair?.id || ParentService.inst?.on != true }); paintCams(rows)
+    }
+    private fun paintCams(rows: Map<String, TextView>) = rows.forEach { (id, v) -> val s = ParentService.inst
+        val o = if (id == prefs.pair?.id && s?.on == true) (if (s.isFar) Finder.On.DATA else Finder.On.WIFI) else finder?.state?.get(id) ?: Finder.On.ASKING
+        v.text = when (o) { Finder.On.WIFI -> "● Online · WiFi"; Finder.On.DATA -> "● Online · Data"; Finder.On.NO -> t("○ Tak online", "○ Offline"); else -> t("Menyemak…", "Checking…") }
+        v.setTextColor(if (o == Finder.On.WIFI || o == Finder.On.DATA) C.MINT else C.SOFT) }
+    private fun pick(k: Prefs.Cam) { close(); if (k.pair.id == prefs.pair?.id && ParentService.inst != null) return
+        fun go() { prefs.pair = k.pair; video = true; wasFar = false; begin(true); refresh() }
+        if (ParentService.inst?.on == true) ask(t("Tukar ke ${k.name}?", "Switch to ${k.name}?"), t("Tukar", "Switch")) { go() } else go() }
+    private fun editCam(k: Prefs.Cam) {
+        val e = android.widget.EditText(this).apply { setText(k.name); setSelection(text.length); isSingleLine = true }
+        androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert).setTitle(t("Nama kamera", "Camera name")).setView(e)
+            .setPositiveButton(t("Simpan", "Save")) { _, _ -> prefs.name(k.pair.id, e.text.toString(), true); camSheet() }
+            .setNeutralButton(t("Padam", "Delete")) { _, _ -> if (k.pair.id == prefs.pair?.id) { ParentService.inst?.halt() }; prefs.forget(k.pair.id); refresh(); camSheet() }
+            .setNegativeButton(t("Batal", "Cancel"), null).show()
+    }
 
     private fun sleepSheet() { val s = ParentService.inst; val now = if (s?.on == true) s.sound else 0
         open(t("Bunyi tidur", "Sleep sound")) {
@@ -130,7 +159,7 @@ class ParentActivity : AppCompatActivity() {
                 else ask(if (Pro.ok(context)) t("Guna data di luar rumah?", "Use data away from home?") else t("Cuba percuma 3 hari?", "Try free for 3 days?"), t("Hidupkan", "Turn on")) { if (!Pro.paid(this@ParentActivity)) Pro.startTrial(this@ParentActivity); s.data(true); moreSheet() } }
             item("Pro", if (Pro.paid(context)) t("Aktif", "Active") else "RM${Pro.PRICE}") { close(); startActivity(Intent(context, ProActivity::class.java)) }
             item(t("Uji penggera", "Test alarm"), "") { if (s == null) ready {} else { close(); s.ring(ParentService.Alarm.TEST) } }
-            item(if (empty) t("Tambah kamera bayi", "Add baby camera") else t("Tukar telefon", "Change phone"), "") { close(); scanNow() }
+            item(t("Kamera bayi", "Baby cameras"), "") { camSheet() }
         } }
 
     /* choose the bed area on the live picture */
@@ -152,6 +181,8 @@ class ParentActivity : AppCompatActivity() {
     private var seen = 0L; private var seenAt = 0L
     private fun refresh() {
         if (!built) return
+        val cams = if (empty) prefs.cams() else emptyList(); cam.visibility = if (empty && cams.isEmpty()) View.GONE else View.VISIBLE
+        cam.text = (if (empty) t("Pilih kamera", "Choose camera") else camName) + "  ▾"
         adder.visibility = if (empty) View.VISIBLE else View.GONE
         if (empty) { status.text = t("Belum ada kamera", "No camera yet"); status.setTextColor(C.LAMP); bVideo.set(false); bSound.set(false); view?.visibility = View.INVISIBLE; return }
         val s = ParentService.inst
@@ -193,6 +224,6 @@ class ParentActivity : AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { if (!visible) return; if (built) { refresh(); ParentService.inst?.let { bar.push(if (it.on) it.level else 0) } }; window.decorView.postDelayed(this, 400) } }
     override fun onStart() { super.onStart(); visible = true; ParentService.inst?.retry(); window.decorView.post(poll) }
-    override fun onStop() { super.onStop(); visible = false; ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.watching = false }
+    override fun onStop() { super.onStop(); visible = false; if (finder != null) close(); ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.watching = false }
     override fun onDestroy() { ParentService.inst?.video?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
 }

@@ -45,14 +45,19 @@ class Meet(c: Context, private val key: String) {
     }
     /* baby: wait for notes */
     fun listen(on: (String, String) -> Unit) {
-        var last = ""
+        var last = ""; var asked = ""
         reg = doc.addSnapshotListener { s, _ ->
-            val id = s?.getString("oi") ?: return@addSnapshotListener
+            s ?: return@addSnapshotListener
+            // "are you there?" from the parent's camera list
+            val q = s.getString("p"); if (q != null && q != asked && s.getString("pa") != q) { asked = q; doc.set(mapOf("pa" to q, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
+            val id = s.getString("oi") ?: return@addSnapshotListener
             if (id == last || s.getString("ai") == id) return@addSnapshotListener
             last = id
             try { on(id, box(true, id).open(s.getString("o")!!)) } catch (e: Exception) {}
         }
     }
+    /* parent: is this baby phone reachable over the internet? */
+    fun ping(yes: () -> Unit) { val id = Wire.random(9); reg = doc.addSnapshotListener { s, _ -> if (s?.getString("pa") == id) yes() }; doc.set(mapOf("p" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
     fun answer(id: String, sdp: String) { doc.set(mapOf("a" to box(true, id).seal(sdp), "ai" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
     fun stop() { reg?.remove(); reg = null }
 }
