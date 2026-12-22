@@ -22,12 +22,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun draw() {
         val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
-        val lang = txt("BM | EN", 14, C.SOFT, true).apply { text = if (p.en) "BM  |  [EN]" else "[BM]  |  EN"; setPadding(dp(14), dp(12), dp(14), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
+        r.background = Sky(this, true); window.statusBarColor = Sky.TOP; window.navigationBarColor = Sky.CLOUD
+        androidx.core.view.WindowCompat.getInsetsController(window, r).isAppearanceLightNavigationBars = true
+        val lang = txt("BM | EN", 14, C.CREAM, true).apply { text = if (p.en) "BM  |  [EN]" else "[BM]  |  EN"; setPadding(dp(14), dp(12), dp(14), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
         r.addView(lang, lp(WRAP, WRAP).apply { gravity = Gravity.END })
         r.addView(View(this), lp(1, 0, 0.6f))
         r.addView(icon(R.drawable.ic_fg).apply { imageTintList = null; scaleX = 1.5f; scaleY = 1.5f }, lp(dp(110), dp(110)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         r.addView(txt("ProBaby", 34, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
-        r.addView(txt(t("Telefon ini untuk?", "This phone is for?"), 16, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
+        r.addView(txt(t("Telefon ini untuk?", "This phone is for?"), 16, C.CREAM).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         r.addView(View(this), lp(1, 0, 0.5f))
         r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { startActivity(Intent(this, BabyActivity::class.java)) }, lp(FILL, WRAP))
         r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { startActivity(Intent(this, ParentActivity::class.java)) }, lp(FILL, WRAP, t = dp(14)))
@@ -37,9 +39,9 @@ class MainActivity : AppCompatActivity() {
                 Update.get(this, n, { p -> b.text = t("Memuat turun…", "Downloading…") + " $p%" }, { ok -> busy = false; b.text = if (ok) t("Tekan Install", "Tap Install") else t("Gagal · Cuba lagi", "Failed · Try again") }) } }
             r.addView(b, lp(FILL, WRAP, t = dp(18)))
         }
-        r.addView(View(this), lp(1, 0, 1f))
-        r.addView(txt(t("Tetap jenguk bayi anda", "Keep checking on your baby"), 13, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
-        r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
+        r.addView(View(this), lp(1, 0, 1.5f))
+        r.addView(txt(t("Tetap jenguk bayi anda", "Keep checking on your baby"), 13, Sky.INK, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
+        r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, Sky.INK).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         setContentView(r)
     }
     private fun card(ic: Int, a: String, b: String, bg: Int, fg: Int, on: () -> Unit): LinearLayout = row().apply {

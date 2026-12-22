@@ -56,7 +56,7 @@ object Pro {
 class ProActivity : AppCompatActivity() {
     private lateinit var body: LinearLayout; private val main = Handler(Looper.getMainLooper()); private var busy = false; private var visible = false; private var note: TextView? = null
     override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en
-        body = col().apply { setPadding(dp(24), dp(24), dp(24), dp(24)) }; setContentView(ScrollView(this).apply { isFillViewport = true; addView(body) }); draw() }
+        body = col().apply { setPadding(dp(24), dp(24), dp(24), dp(24)) }; setContentView(ScrollView(this).apply { isFillViewport = true; background = Sky(context, false); addView(body) }); draw() }
 
     private fun field(hint: String, type: Int) = EditText(this).apply { this.hint = hint; contentDescription = hint; inputType = type; setTextColor(C.CREAM); setHintTextColor(C.SOFT); textSize = 17f; background = box(C.CARD, 16); setPadding(dp(16), dp(15), dp(16), dp(15)); isSingleLine = true }
     private fun say(s: String) { note?.text = s }

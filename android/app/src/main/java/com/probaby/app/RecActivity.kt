@@ -43,13 +43,14 @@ class RecActivity : AppCompatActivity() {
     }
     private fun chip(row: LinearLayout, s: String, on: Boolean, f: () -> Unit) = row.addView(txt(s, 13, if (on) C.NIGHT else C.CREAM, true).apply { gravity = Gravity.CENTER; background = tapBox(if (on) C.LAMP else C.CARD, 14); minHeight = dp(46); isSelected = on; setOnClickListener { f() } }, lp(0, FILL, 1f, l = dp(3), r = dp(3)))
 
+    private fun change(m: Int, g: Int) { val s = ParentService.inst; if (s?.on == true) { s.rec(m, g); draw() } else Toast.makeText(this, if (Prefs(this).pair == null) t("Tambah kamera dulu", "Add a camera first") else t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show() }
     private var drawn = ""
     private fun draw() {
         val s = ParentService.inst; val m = s?.recMode ?: 0; val g = s?.recGb ?: 5; val key = "$m $g ${s?.cool}"
         if (key != drawn) {
             drawn = key; modes.removeAllViews(); sizes.removeAllViews()
-            listOf(t("Tutup", "Off"), t("Bunyi", "Sound"), t("Bunyi+Gerak", "Sound+Move"), t("Sentiasa", "Always")).forEachIndexed { i, x -> chip(modes, x, m == i) { ParentService.inst?.rec(i, g) ; draw() } }
-            for (x in intArrayOf(2, 5, 10)) chip(sizes, "$x GB", g == x) { ParentService.inst?.rec(m, x); draw() }
+            listOf(t("Tutup", "Off"), t("Bunyi", "Sound"), t("Bunyi+Gerak", "Sound+Move"), t("Sentiasa", "Always")).forEachIndexed { i, x -> chip(modes, x, m == i) { change(i, g) } }
+            for (x in intArrayOf(2, 5, 10)) chip(sizes, "$x GB", g == x) { change(m, x) }
             sizes.visibility = if (m == 0) View.GONE else View.VISIBLE; zone.visibility = if (m == 2 && s?.cool != true) View.VISIBLE else View.GONE
         }
         val c = clips

@@ -52,7 +52,7 @@ class BabyActivity : AppCompatActivity() {
         build(); main.post(poll); stayAwake()
     }
     private fun build() {
-        val f = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(14), dp(18), dp(16)) }
+        val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
         status = txt("", 19, C.CREAM, true); r.addView(status)
         hint = txt("", 14, C.SOFT); r.addView(hint, lp(FILL, WRAP, t = dp(2)))
         val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }

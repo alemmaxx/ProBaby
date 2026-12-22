@@ -35,7 +35,9 @@ class LoopTest {
         go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
         until("update button", 10) { pressText(ins.uiAutomation.rootInActiveWindow, "Kemas kini (3 MB)") }
         until("damaged file refused", 20) { find(ins.uiAutomation.rootInActiveWindow, "Gagal · Cuba lagi") }; assertFalse(File(c.cacheDir, "update/ProBaby.apk").exists())
-        go(ParentActivity::class.java); shot("2-pair")
+        go(ParentActivity::class.java); until("look inside without a camera", 10) { find(ins.uiAutomation.rootInActiveWindow, "+ Tambah kamera bayi") }; shot("2-pair"); assertNull(ParentService.inst)
+        for (b in listOf("Video", "Suara", "Lampu")) tap(b); tap("Bunyi tidur"); tap("Hujan"); shot("2b-sleep"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(600); tap("Lagi"); shot("2c-more"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(600)
+        tap("Rakaman"); Thread.sleep(1500); shot("2d-rec"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800); assertNull(ParentService.inst)
         go(BabyActivity::class.java)
         until("baby service", 15) { BabyService.inst != null }
         BabyService.inst!!.checkSilence = false
