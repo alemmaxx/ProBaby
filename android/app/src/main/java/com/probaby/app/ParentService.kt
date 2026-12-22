@@ -48,7 +48,7 @@ class ParentService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this); Lang.en = prefs.en; Notes.channels(this)
-        val n = Notes.running(this, ParentActivity::class.java, t("Menyambung…", "Connecting…"))
+        val n = Notes.running(this, ParentActivity::class.java, t("Mendengar bayi", "Listening to baby"))
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(Notes.ON, n) } catch (e: Exception) {}
         awake = Awake(this); Rtc.init(this); inst = this
         hold = Net.Hold(this) { retry() }
@@ -251,7 +251,8 @@ class ParentService : Service() {
         Alarm.MIC -> t("Mikrofon bayi rosak?", "Baby mic problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
         Alarm.MY_BATTERY -> t("Bateri telefon ini lemah", "This phone's battery is low"); Alarm.TEST -> t("Ujian penggera", "Alarm test")
     }
-    private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") + (if (isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
+    /* the running note is never posted again: once swiped away it stays away */
+    private fun status() { onChange?.invoke() }
 
     override fun onDestroy() {
         run = false; inst = null; after = null; main.removeCallbacksAndMessages(null); ok()

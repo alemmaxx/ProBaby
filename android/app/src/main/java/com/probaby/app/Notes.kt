@@ -12,12 +12,15 @@ object Notes {
     const val ON = 1; const val ALERT = 2; const val AGAIN = 3
     fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("on", t("Aktif", "Running"), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("on", t("Aktif", "Running"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET })
         nm.createNotificationChannel(NotificationChannel("alert", t("Amaran", "Alerts"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
     }
+    /* Android demands a "running" note for an app that works in the background; only the person can switch it off, once, on this settings page. Alarms have their own channel. */
+    fun hidden(c: Context) = c.getSystemService(NotificationManager::class.java).getNotificationChannel("on")?.importance == NotificationManager.IMPORTANCE_NONE
+    fun hidePage(c: Context) = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "on")
     private fun open(c: Context, a: Class<*>) = PendingIntent.getActivity(c, 0, Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
     fun running(c: Context, a: Class<*>, text: String, stop: Class<*>? = null): Notification = NotificationCompat.Builder(c, "on").setSmallIcon(R.drawable.ic_moon)
-        .setContentTitle("ProBaby").setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open(c, a))
+        .setContentTitle("ProBaby").setContentText(text).setOngoing(false).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN).setVisibility(NotificationCompat.VISIBILITY_SECRET).setContentIntent(open(c, a))
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .apply { if (stop != null) addAction(0, t("Henti", "Stop"), PendingIntent.getService(c, 2, Intent(c, stop).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)) }.build()
     fun again(c: Context): Notification = NotificationCompat.Builder(c, "alert").setSmallIcon(R.drawable.ic_bell)

@@ -63,10 +63,11 @@ class LoopTest {
         Thread.sleep(1500); shot("4-parent")
 
         // crying -> alarm
+        ui { ParentService.inst!!.quiet(true) }
         val v = LogicTone.cry()
         ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         // alarm switched off: hears the cry but stays silent, and says so on the screen; the baby still cries when it is switched on again
-        ui { ParentService.inst!!.quiet(true) }; until("baby heard", 10) { BabyService.inst!!.cry.isCrying() }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        until("baby heard", 10) { BabyService.inst!!.cry.isCrying() }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         until("cry alarm", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY }
         shot("5-alarm"); ui { ParentService.inst!!.ok() }; assertNull(ParentService.inst!!.alarm)
 

@@ -187,6 +187,7 @@ class ParentActivity : AppCompatActivity() {
                     .setSingleChoiceItems(arrayOf("Auto", t("Tinggi", "High"), t("Rendah", "Low"), t("Tutup", "Off")), if (prefs.quiet) 3 else intArrayOf(2, 0, 1)[prefs.sens]) { d, w ->
                         val p = ParentService.inst; if (p != null) p.quiet(w == 3) else prefs.quiet = w == 3
                         if (w < 3) { val v = intArrayOf(1, 2, 0)[w]; if (p != null) p.sens(v) else prefs.sens = v }; d.dismiss(); moreSheet(); refresh() }.show() }
+            if (!Notes.hidden(context)) item(t("Sembunyi notification", "Hide notification"), "") { close(); Toast.makeText(context, t("Tutup suis · alarm tetap keluar", "Switch it off · alarms still show"), Toast.LENGTH_LONG).show(); try { startActivity(Notes.hidePage(context)) } catch (e: Exception) {} }
             item(t("Kawasan katil", "Bed area"), if (s?.zone.isNullOrEmpty()) t("Semua", "All") else t("Dipilih", "Chosen")) { need { close(); pickZone() } }
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
             item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
