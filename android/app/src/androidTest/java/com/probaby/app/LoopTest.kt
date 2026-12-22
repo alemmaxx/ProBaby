@@ -143,6 +143,10 @@ class LoopTest {
         // other phones: 3 in all, the 4th is refused, a made-up code too
         fun ask(code: String, dev: String): String { val h = java.net.URL(Pro.base + "pb_check").openConnection() as java.net.HttpURLConnection; h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "application/json"); h.outputStream.use { it.write("{\"code\":\"$code\",\"dev\":\"$dev\"}".toByteArray()) }; return org.json.JSONObject(h.inputStream.readBytes().decodeToString()).getString("status") }
         assertEquals("paid", ask(Pro.code(c), "phone-two-2")); assertEquals("paid", ask(Pro.code(c), "phone-three")); assertEquals("full", ask(Pro.code(c), "phone-four4")); assertEquals("paid", ask(Pro.code(c), "phone-two-2")); assertEquals("none", ask("PB-AAAA-AAAA-AAAA", "phone-two-2"))
+        // a promo code for 2 phones, typed in small letters
+        java.net.HttpURLConnection::class.java.let { val h = java.net.URL("http://10.0.2.2:8080/v1/projects/kukusanmy/databases/probaby/documents/promos?documentId=UJIAN2026").openConnection() as java.net.HttpURLConnection
+            h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "application/json"); h.setRequestProperty("Authorization", "Bearer owner"); h.outputStream.use { it.write("{\"fields\":{\"max\":{\"integerValue\":\"2\"}}}".toByteArray()) }; assertEquals(200, h.responseCode) }
+        assertEquals("paid", ask("ujian2026", "promo-one1")); assertEquals("paid", ask("UJIAN2026", "promo-two2")); assertEquals("full", ask("UJIAN2026", "promo-three")); assertEquals("paid", ask("UJIAN2026", "promo-one1")); assertEquals("none", ask("SALAH2026", "promo-one1"))
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ui { ParentService.inst!!.ok() }
         until("far connected", 60) { ParentService.inst!!.on && ParentService.inst!!.isFar }
         Thread.sleep(3000); assertFalse("video must wait on data", ParentService.inst!!.watching); shot("8-data")

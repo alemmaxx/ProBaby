@@ -20,8 +20,29 @@ const OPT = { region: REGION, maxInstances: 5, memory: '256MiB' };
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => 'PB-' + [0, 1, 2].map(() => Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).join('')).join('-');
 const okCode = (c) => /^PB(-[A-Z2-9]{4}){3}$/.test(c);
+const okPromo = (c) => /^[A-Z0-9]{5,20}$/.test(c);
 const okDev = (d) => /^[A-Za-z0-9_-]{8,40}$/.test(d);
 const out = (res, code, body) => res.status(code).json(body);
+
+// how many times one internet address did this today
+async function uses(req, what) {
+  const day = new Date().toISOString().slice(0, 10);
+  const who = createHash('sha256').update(`${what}|${day}|${req.ip}`).digest('hex').slice(0, 32);
+  return db.runTransaction(async (t) => { const r = db.doc(`limits/${who}`), v = ((await t.get(r)).data()?.n || 0) + 1; t.set(r, { n: v, day }); return v; });
+}
+
+// Promo codes live only in the database: promos/<CODE> { max: how many phones (10 if left out), active: false = off }.
+async function promo(req, code, dev) {
+  if (await uses(req, 'promo') > 20) return 'many';   // no guessing
+  return db.runTransaction(async (t) => {
+    const r = db.doc(`promos/${code}`), p = (await t.get(r)).data();
+    if (!p || p.active === false) return 'none';
+    const phones = p.phones || [];
+    if (phones.includes(dev)) return 'paid';
+    if (phones.length >= (Number.isFinite(Number(p.max)) && p.max !== undefined ? Number(p.max) : 10)) return 'full';
+    t.update(r, { phones: [...phones, dev] }); return 'paid';
+  });
+}
 
 exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
   try {
@@ -29,11 +50,7 @@ exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase(), dev = String(req.body?.dev || '');
     if (email.length > 100 || !/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/.test(email)) return out(res, 400, { error: 'email' });
     if (!okDev(dev)) return out(res, 400, { error: 'dev' });
-    // at most 15 bills a day from one internet address
-    const day = new Date().toISOString().slice(0, 10);
-    const who = createHash('sha256').update(`${day}|${req.ip}`).digest('hex').slice(0, 32);
-    const n = await db.runTransaction(async (t) => { const r = db.doc(`limits/${who}`), v = ((await t.get(r)).data()?.n || 0) + 1; t.set(r, { n: v, day }); return v; });
-    if (n > 15) return out(res, 429, { error: 'many' });
+    if (await uses(req, 'buy') > 15) return out(res, 429, { error: 'many' });
 
     const code = newCode();
     const body = new URLSearchParams({
@@ -69,6 +86,7 @@ exports.pb_check = onRequest(OPT, async (req, res) => {
   try {
     if (req.method !== 'POST') return out(res, 405, { error: 'method' });
     const code = String(req.body?.code || '').trim().toUpperCase(), dev = String(req.body?.dev || '');
+    if (okPromo(code) && okDev(dev)) return out(res, 200, { status: await promo(req, code, dev) });
     if (!okCode(code) || !okDev(dev)) return out(res, 200, { status: 'none' });
     let status = await settle(code);
     if (status === 'paid') status = await db.runTransaction(async (t) => {

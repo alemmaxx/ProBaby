@@ -68,7 +68,7 @@ class ProActivity : AppCompatActivity() {
             body.addView(txt(t("Pro aktif", "Pro is active"), 18, C.MINT, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8)))
             body.addView(txt(Pro.code(this), 20, C.LAMP, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD, 18); setPadding(0, dp(18), 0, dp(18)); setOnClickListener {
                 getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("ProBaby", text)); Toast.makeText(context, t("Disalin", "Copied"), Toast.LENGTH_SHORT).show() } }, lp(FILL, WRAP, t = dp(24)))
-            body.addView(txt(t("Simpan kod · 3 telefon", "Keep this code · 3 phones"), 14, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8)))
+            if (Pro.code(this).startsWith("PB-")) body.addView(txt(t("Simpan kod · 3 telefon", "Keep this code · 3 phones"), 14, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8)))
             return
         }
         body.addView(txt(t("Dengar bayi di luar rumah", "Hear your baby away from home"), 16, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(4)))
@@ -85,13 +85,13 @@ class ProActivity : AppCompatActivity() {
         }, lp(FILL, WRAP, t = dp(12)))
         note = txt(if (Pro.waiting(this).isNotEmpty()) t("Menunggu bayaran…", "Waiting for payment…") else "", 15, C.LAMP).apply { gravity = Gravity.CENTER }; body.addView(note, lp(FILL, WRAP, t = dp(12)))
         body.addView(View(this), lp(1, 0, 1f))
-        val co = field(t("Kod Pro", "Pro code"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS); body.addView(co, lp(FILL, WRAP, t = dp(24)))
+        val co = field(t("Kod Pro / Promo", "Pro / promo code"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS); body.addView(co, lp(FILL, WRAP, t = dp(24)))
         body.addView(big(t("Guna kod", "Use code"), C.CARD2, C.CREAM) {
             if (busy) return@big
             busy = true; hide(co); say(t("Sekejap…", "One moment…")); Pro.check(this, co.text.toString()) { s -> busy = false; if (s == "paid") draw() else say(fail(s)) }
         }, lp(FILL, WRAP, t = dp(12)))
     }
-    private fun fail(s: String) = when (s) { "none", "email" -> if (s == "none") t("Kod salah", "Wrong code") else t("Semak email", "Check the email"); "pending" -> t("Belum dibayar", "Not paid yet"); "full" -> t("Sudah guna 3 telefon", "Already used on 3 phones"); "many" -> t("Cuba esok", "Try tomorrow"); "net" -> t("Tiada internet", "No internet"); else -> t("Gagal · Cuba lagi", "Failed · Try again") }
+    private fun fail(s: String) = when (s) { "none", "email" -> if (s == "none") t("Kod salah", "Wrong code") else t("Semak email", "Check the email"); "pending" -> t("Belum dibayar", "Not paid yet"); "full" -> t("Kod sudah penuh", "Code is used up"); "many" -> t("Cuba esok", "Try tomorrow"); "net" -> t("Tiada internet", "No internet"); else -> t("Gagal · Cuba lagi", "Failed · Try again") }
     private fun hide(v: View) { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(v.windowToken, 0) }
     /* back from the payment page: ask until it is paid */
     private val poll = object : Runnable { override fun run() { if (!visible) return; val w = Pro.waiting(this@ProActivity)
