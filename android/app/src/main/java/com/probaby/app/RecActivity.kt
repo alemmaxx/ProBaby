@@ -22,7 +22,7 @@ import java.util.Locale
 
 /* On the parent's phone: recording choices and the list of recordings kept on the baby phone */
 class RecActivity : AppCompatActivity() {
-    private lateinit var modes: LinearLayout; private lateinit var sizes: LinearLayout; private lateinit var zone: TextView; private lateinit var info: TextView; private lateinit var list: LinearLayout; private lateinit var root: FrameLayout
+    private lateinit var modes: LinearLayout; private lateinit var sizes: LinearLayout; private lateinit var info: TextView; private lateinit var list: LinearLayout; private lateinit var root: FrameLayout
     private lateinit var bar: LinearLayout
     private var link: Link? = null; private var clips: List<kotlin.Pair<String, Long>>? = null; private var limit = 60
     private var getting: String? = null; private var part: Chunks? = null; private var player: View? = null; private var visible = false; private var dialing = false
@@ -33,8 +33,6 @@ class RecActivity : AppCompatActivity() {
         r.addView(titleBar(t("Rakaman", "Recordings")))
         info = txt("", 14, C.SOFT); r.addView(info, lp(FILL, WRAP, t = dp(2), b = dp(10)))
         val all = col(); modes = row(); all.addView(modes, lp(FILL, WRAP)); sizes = row(); all.addView(sizes, lp(FILL, WRAP, t = dp(8)))
-        zone = txt(t("Pilih kawasan katil", "Choose the bed area"), 15, C.LAMP, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD, 14); minHeight = dp(48); setOnClickListener { startActivity(Intent(this@RecActivity, ParentActivity::class.java).putExtra("zone", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }
-        all.addView(zone, lp(FILL, WRAP, t = dp(8)))
         bar = row(); all.addView(bar, lp(FILL, WRAP, t = dp(14)))
         list = col(); all.addView(list, lp(FILL, WRAP, t = dp(8), b = dp(16))); r.addView(ScrollView(this).apply { addView(all); isVerticalScrollBarEnabled = false }, lp(FILL, 0, 1f))
         root.addView(r); setContentView(root)
@@ -48,9 +46,10 @@ class RecActivity : AppCompatActivity() {
         val s = ParentService.inst; val m = s?.recMode ?: 0; val g = s?.recGb ?: 5; val key = "$m $g ${s?.cool}"
         if (key != drawn) {
             drawn = key; modes.removeAllViews(); sizes.removeAllViews()
-            listOf(t("Tutup", "Off"), t("Bunyi", "Sound"), t("Bunyi+Gerak", "Sound+Move"), t("Sentiasa", "Always")).forEachIndexed { i, x -> chip(modes, x, m == i) { change(i, g) } }
+            // on = sound and movement; the phone does the rest
+            chip(modes, t("Tutup", "Off"), m == 0) { change(0, g) }; chip(modes, t("Rakam auto", "Auto record"), m > 0) { change(2, g) }
             for (x in intArrayOf(2, 5, 10)) chip(sizes, "$x GB", g == x) { change(m, x) }
-            sizes.visibility = if (m == 0) View.GONE else View.VISIBLE; zone.visibility = if (m == 2 && s?.cool != true) View.VISIBLE else View.GONE
+            sizes.visibility = if (m == 0) View.GONE else View.VISIBLE
         }
         val c = clips
         val st = when (s?.recState ?: "") { "WRITING" -> t("Sedang merakam", "Recording now"); "FULL" -> t("Storan penuh", "Storage full"); "HOT" -> t("Panas · rakaman berhenti", "Hot · recording paused"); else -> "" }
@@ -60,9 +59,9 @@ class RecActivity : AppCompatActivity() {
             c == null && s.babyVersion in 1 until Update.code(this) -> t("Kemas kini telefon bayi", "Update the baby phone")
             c == null -> t("Membuka…", "Opening…")
             st.isNotEmpty() -> st
-            m == 2 && s.cool -> t("Mod Sejuk · gerak tidak dirakam", "Cool mode · no movement")
+            m == 2 && s.cool -> t("Panas · rakam tangisan sahaja", "Hot · records crying only")
             c.isEmpty() -> t("Belum ada rakaman", "No recordings yet")
-            else -> "${c.size} " + t("rakaman", "recordings")
+            else -> "${c.size} " + t("rakaman", "recordings") + " · %.1f / $g GB".format(Locale.US, c.sumOf { it.second } / 1e9) + if (m > 0) t(" · yang lama dipadam auto", " · oldest auto-deleted") else ""
         }
     }
     /* the list, as in ProMultiCam: tick, picture, then Play, Save and Delete */
@@ -214,7 +213,7 @@ class RecActivity : AppCompatActivity() {
         val v = android.view.SurfaceView(this); val wait = android.widget.ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.LAMP) }
         val p = col().apply { setBackgroundColor(C.NIGHT); setPadding(dp(14), dp(14), dp(14), dp(14)); isClickable = true; addView(box, lp(FILL, 0, 1f)) }
         box.addView(v, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER)); box.addView(wait, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
-        val ctrl = MediaController(this, false); ctl = ctrl
+        val ctrl = object : MediaController(this, false) { override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean { if (e.keyCode == android.view.KeyEvent.KEYCODE_BACK) { if (e.action == android.view.KeyEvent.ACTION_UP) shut(); return true }; return super.dispatchKeyEvent(e) } }; ctl = ctrl
         ctrl.setMediaPlayer(object : MediaController.MediaPlayerControl {
             private fun ok() = ready && mp === m
             override fun start() { if (ok()) m.start() }

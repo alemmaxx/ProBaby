@@ -46,8 +46,8 @@ class Prefs(c: Context) {
     /* baby phone: recording. 0 off, 1 sound, 2 sound + movement, 3 always */
     var rec get() = p.getInt("rec", 0); set(v) { p.edit().putInt("rec", v.coerceIn(0, 3)).apply() }
     var recGb get() = p.getInt("recGb", 5); set(v) { p.edit().putInt("recGb", v.coerceIn(1, 50)).apply() }
-    /* picture: 0 saver, 1 HD, 2 Full HD */
-    var hd get() = p.getInt("hd", 1); set(v) { p.edit().putInt("hd", v.coerceIn(0, 2)).apply() }
+    /* picture: 0 saver, 1 HD, 2 Full HD, 3 automatic */
+    var hd get() = p.getInt("hd", 3); set(v) { p.edit().putInt("hd", v.coerceIn(0, 3)).apply() }
     var cool get() = p.getBoolean("cool", false); set(v) { p.edit().putBoolean("cool", v).apply() }
     /* parent phone: last sleep sound choices */
     var sndVol get() = p.getInt("sndVol", 0); set(v) { p.edit().putInt("sndVol", v).apply() }

@@ -13,7 +13,7 @@ import org.webrtc.audio.JavaAudioDeviceModule
 object Rtc {
     lateinit var egl: EglBase; private set
     /* one engine for each job. onPcm: the microphone as it is (cry check, hands-free check); onClean: after the clear-voice chain, as it is sent */
-    class Engine(val factory: PeerConnectionFactory) { @Volatile var onPcm: ((ShortArray, Int, Int, Int) -> Unit)? = null; @Volatile var onClean: ((ShortArray, Int, Int, Int) -> Unit)? = null }
+    class Engine(val factory: PeerConnectionFactory) { @Volatile var fx: VoiceFx? = null; @Volatile var onPcm: ((ShortArray, Int, Int, Int) -> Unit)? = null; @Volatile var onClean: ((ShortArray, Int, Int, Int) -> Unit)? = null }
     lateinit var baby: Engine; private set
     lateinit var parent: Engine; private set
     private var ready = false
@@ -35,7 +35,7 @@ object Rtc {
             .setAudioRecordDataCallback { _, ch, rate, buf ->
                 val b = buf.duplicate().apply { clear() }.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer(); val n = b.remaining(); val a = ShortArray(n); b.get(a)
                 e?.onPcm?.invoke(a.copyOf(), n, rate, ch)
-                if (ch == 1) { if (fx == null || fxRate != rate) { fx = VoiceFx(rate, !call); fxRate = rate }; fx!!.run(a, n); b.position(0); b.put(a) }
+                if (ch == 1) { if (fx == null || fxRate != rate) { fx = VoiceFx(rate, !call); fxRate = rate; e?.fx = fx }; fx!!.run(a, n); b.position(0); b.put(a) }
                 e?.onClean?.invoke(a, n, rate, ch)
             }.createAudioDeviceModule()
         return Engine(PeerConnectionFactory.builder().setAudioDeviceModule(adm)

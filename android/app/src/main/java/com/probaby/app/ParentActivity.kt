@@ -181,9 +181,9 @@ class ParentActivity : AppCompatActivity() {
     private fun moreSheet() { val s = ParentService.inst; fun st(b: Boolean) = if (b) t("Hidup", "On") else t("Tutup", "Off")
         fun need(f: (ParentService) -> Unit) = ready(f)
         open(t("Lagi", "More")) {
-            item(t("Mod Sejuk", "Cool mode"), st(s?.cool == true)) { need { if (it.cool) { it.cool(false); moreSheet() } else ask(t("Video kecil. Rakam bila menangis sahaja.", "Small video. Records crying only."), t("Hidupkan", "Turn on")) { it.cool(true); moreSheet() } } }
-            item(t("Kualiti video", "Video quality"), if (s?.cool == true) t("Jimat", "Saver") else arrayOf(t("Jimat", "Saver"), "HD", "Full HD")[s?.hd ?: 1]) { need { if (it.cool) Toast.makeText(context, t("Tutup Mod Sejuk dulu", "Turn off Cool mode first"), Toast.LENGTH_SHORT).show() else { it.hd((it.hd + 1) % 3); moreSheet() } } }
-            item(t("Kepekaan", "Sensitivity"), arrayOf(t("Rendah", "Low"), t("Sederhana", "Medium"), t("Tinggi", "High"))[prefs.sens]) { s?.sens((prefs.sens + 1) % 3); moreSheet() }
+            item(t("Video", "Video"), if (s?.on != true) "Auto · HD" else if (s.cool) t("Auto · Jimat (panas)", "Auto · Saver (hot)") else "Auto · HD") {}
+            item(t("Kepekaan alarm", "Alarm sensitivity"), arrayOf(t("Rendah", "Low"), "Auto", t("Tinggi", "High"))[prefs.sens]) { s?.sens((prefs.sens + 1) % 3); moreSheet() }
+            item(t("Kawasan katil", "Bed area"), if (s?.zone.isNullOrEmpty()) t("Semua", "All") else t("Dipilih", "Chosen")) { need { close(); pickZone() } }
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
             item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
             item("Data", st(prefs.data)) {

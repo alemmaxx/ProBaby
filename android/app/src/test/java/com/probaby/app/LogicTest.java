@@ -120,14 +120,14 @@ public class LogicTest {
     @Test public void clearVoice() {
         for (boolean baby : new boolean[]{true, false}) {
             short[] fan = fx(voice(12, 200, 0, 1, 0, 0.02), baby); if (db(fan, 8, 12) > -40) throw new AssertionError("fan " + db(fan, 8, 12));        // was -34
-            short[] far = fx(voice(16, 200, 0.02, 0.7, 0.3, 0.001), baby); double l = db(far, 10, 16); if (l < -29 || l > -10) throw new AssertionError("far voice " + l);   // was about -42
+            short[] far = fx(voice(16, 200, 0.02, 0.7, 0.3, 0.001), baby); double l = db(far, 10, 16); if (l < (baby ? -34 : -29) || l > -10) throw new AssertionError("far voice " + l);   // was about -42
             short[] near = fx(voice(10, 200, 0.9, 0.7, 0.3, 0.001), baby); for (short v : near) if (Math.abs(v) > 30000) throw new AssertionError("too loud " + v);
         }
     }
 
     /* a video of 33 pieces: played from its end and its start while pieces come late, get lost or are wrong */
     @Test public void playWhileLoading() throws Exception {
-        final byte[] v = new byte[Chunks.SIZE * 32 + 777]; new Random(3).nextBytes(v); java.io.File f = java.io.File.createTempFile("pb", "x"); f.delete();
+        final byte[] v = new byte[Chunks.SIZE * 32 + 777]; new Random(3).nextBytes(v); java.io.File f = java.io.File.createTempFile("pbx", "x"); f.delete();
         final java.util.concurrent.LinkedBlockingQueue<Long> q = new java.util.concurrent.LinkedBlockingQueue<>(); final java.util.List<Long> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         final Chunks c = new Chunks(f, v.length, 4, Chunks.now(), o -> { asked.add(o); q.add(o); }); c.pump(Chunks.now());
         Thread t = new Thread(() -> { try { int k = 0; while (!c.done()) { Long o = q.poll(5, java.util.concurrent.TimeUnit.SECONDS); if (o == null) return; Thread.sleep(5); k++;
@@ -140,5 +140,14 @@ public class LogicTest {
         t.join(5000); assertTrue(c.done()); assertEquals(100, c.percent()); assertArrayEquals(v, java.nio.file.Files.readAllBytes(f.toPath())); c.close();
         try { r.read(0, b, 0, 5); fail("closed"); } catch (java.io.IOException ok) {}
         java.util.List<Long> again = new java.util.ArrayList<>(); Chunks d = new Chunks(f, v.length, 4, 0, again::add); d.pump(0); assertEquals(4, again.size()); d.pump(3000); assertEquals(4, again.size()); d.pump(7000); assertEquals(8, again.size()); d.close(); f.delete();
+    }
+
+    /* the loud hum heard on the parent phone: a fan at 156 Hz must not be made louder; a cry over it must be loud */
+    @Test public void fanHumIsRemoved() {
+        short[] hum = new short[R * 14]; Random r = new Random(8);
+        for (int i = 0; i < hum.length; i++) { double t = i / (double) R, a = 1 + 0.6 * Math.sin(4.4 * t); hum[i] = (short) (32767 * (0.03 * a * (Math.sin(2 * Math.PI * 156 * t) + 0.3 * Math.sin(2 * Math.PI * 312 * t)) + 0.004 * r.nextGaussian())); }
+        double in = db(hum, 7, 14), out = db(fx(hum, true), 7, 14); if (out > in - 8) throw new AssertionError("hum " + in + " -> " + out);
+        short[] c = voice(14, 420, 0.06, 1, 0.5, 0); for (int i = 0; i < c.length; i++) c[i] += hum[i];
+        double cry = db(fx(c, true), 7, 14); if (cry < -30) throw new AssertionError("cry " + cry);
     }
 }

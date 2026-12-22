@@ -32,7 +32,9 @@ class BabyService : Service() {
     fun heardFromParents(): Long { var n = 0L; for (c in clients.values.toList()) { val w = java.util.concurrent.CountDownLatch(1)
         (c.peer?.pc ?: (c.link as? Far)?.pc)?.getStats { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { n += (it.members["packetsReceived"] as? Long) ?: 0L }; w.countDown() } ?: w.countDown()
         w.await(3, java.util.concurrent.TimeUnit.SECONDS) }; return n }
-    private val level get() = if (prefs.cool) 0 else prefs.hd
+    /* everything sets itself: HD and smooth while someone watches, calmer when nobody does, small when the phone gets hot */
+    private val level get() = if (prefs.cool) 0 else if (prefs.hd > 2) 1 else prefs.hd
+    private var warm = false; private var autoCool = false; private var shot = 0
     private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far) } }
     /* the parents' voices, turned down at once if the two phones start to howl */
     private val voice = ArrayList<org.webrtc.AudioTrack>(); private val howl = VoiceTools.Howl(); private var voiceVol = 1.0; private var howlAt = 0L
@@ -40,7 +42,16 @@ class BabyService : Service() {
     private fun vol() { val i = voice.iterator(); while (i.hasNext()) try { i.next().setVolume(voiceVol) } catch (e: Exception) { i.remove() } }
     private fun howling() { val now = SystemClock.elapsedRealtime(); if (now - howlAt < 350) return; howlAt = now; voiceVol = maxOf(0.05, voiceVol * 0.4); vol() }
     val lit get() = light; val talking get() = SystemClock.elapsedRealtime() < talkEnd
-    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { if (talking) { if (howl.feed(a, n, r, c)) main.post { howling() } } else cry.feed(a, n, r, c) }
+    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) {
+        val h = howl.feed(a, n, r, c); if (talking) { if (h) main.post { howling() }; return }
+        cry.feed(a, n, r, c); val fx = Rtc.baby.fx ?: return; val crying = cry.isCrying(); fx.crying = crying
+        // phones in the same room hear each other and start to howl: turn the line down, then slowly up again
+        val now = SystemClock.elapsedRealtime()
+        if (crying) fx.duck = 1f else if (h && ++loopRun > 40) { if (now - loopAt > 300) { loopAt = now; fx.duck = maxOf(0.03f, fx.duck * 0.4f) } } else if (fx.duck < 1f && now - loopAt > 4000) fx.duck = minOf(1f, fx.duck * 1.003f)
+        if (!h) loopRun = 0      // a short steady tone inside a cry is not a howl
+    }
+    private var loopRun = 0
+    @Volatile private var loopAt = 0L
     @Volatile private var lastPcm = 0L; @Volatile private var lastReal = 0L; private var micSince = 0L
     var checkSilence = true   // the automatic test has no real microphone
 
@@ -69,6 +80,7 @@ class BabyService : Service() {
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
+        prefs.cool = false; prefs.hd = 3
         songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
         Rtc.baby.onPcm = { a, n1, r, c ->
             val now = SystemClock.elapsedRealtime(); lastPcm = now
@@ -148,7 +160,7 @@ class BabyService : Service() {
             "off" -> halt(l)      // a parent phone switches this camera off
             "bye" -> if (clients.size == 1) hadParent = false
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
-            "cool" -> { prefs.cool = j.optBoolean("on"); recorder.small = prefs.cool; motion.reset(); restartCam(); tune(); recording() }
+            "cool" -> { autoCool = false; cool(j.optBoolean("on")) }
             "light" -> light(j.optBoolean("on"))
             "hd" -> { prefs.hd = j.optInt("v", 1); restartCam(); tune() }
             "talk" -> { // nothing goes back while the parent speaks: no echo
@@ -180,6 +192,9 @@ class BabyService : Service() {
         val th = if (Build.VERSION.SDK_INT >= 29) getSystemService(android.os.PowerManager::class.java).currentThermalStatus else 0
         val h = if (hot) c > 42 || th >= 2 else c >= 46 || th >= 3
         if (h != hot) { hot = h; recording() }
+        val w = if (warm) c > 37 || th >= 1 else c >= 40 || th >= 2
+        if (w != warm) { warm = w; camera() }
+        if (!prefs.cool && (c >= 43 || th >= 2)) { autoCool = true; cool(true) } else if (prefs.cool && autoCool && c <= 38 && th == 0) { autoCool = false; cool(false) }
     }
     val recState get() = if (prefs.rec == 0) "OFF" else if (hot) "HOT" else recorder.state.name
 
@@ -206,7 +221,7 @@ class BabyService : Service() {
     /* the camera only runs when somebody is watching */
     private fun camera() {
         val want = inst === this && (wantPreview || (prefs.rec > 0 && !hot && (!prefs.cool || prefs.rec == 3 || SystemClock.elapsedRealtime() - lastCry < Recorder.CRY_TAIL)) || clients.values.any { it.video })
-        if (want == capturing) return
+        if (want == capturing) { if (want && shot != fps) { motion.reset(); restartCam() }; return }
         capturing = want
         if (want) startCam() else stopCam()
         relight()
@@ -218,7 +233,7 @@ class BabyService : Service() {
             val cap = en.createCapturer(name, null) ?: return
             val h = SurfaceTextureHelper.create("pb-cam", Rtc.egl.eglBaseContext)
             cap.initialize(h, applicationContext, vSource.capturerObserver)
-            when (level) { 0 -> cap.startCapture(640, 480, if (prefs.cool) 10 else 15); 2 -> cap.startCapture(1920, 1080, 20); else -> cap.startCapture(1280, 720, 20) }
+            shot = fps; when (level) { 0 -> cap.startCapture(640, 480, shot); 2 -> cap.startCapture(1920, 1080, shot); else -> cap.startCapture(1280, 720, shot) }
             capturer = cap; helper = h
         } catch (e: Exception) { stopCam() }
     }
@@ -226,7 +241,8 @@ class BabyService : Service() {
     private fun restartCam() { if (capturing) { stopCam(); startCam() }; relight() }
     /* opening or closing the camera switches the light off, so switch it on again */
     private val filer = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val fps get() = if (level > 0) 20 else if (prefs.cool) 10 else 15
+    private val fps get() = if (prefs.cool) 10 else if (level > 0 && !warm && clients.values.any { it.video }) 30 else 15
+    private fun cool(v: Boolean) { prefs.cool = v; recorder.small = v; motion.reset(); restartCam(); tune(); recording() }
     private fun relight() { if (!light && Light.at != null) main.postDelayed({ Light.focus(capturer, fps, level > 0, Light.at) }, 1500); if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, fps, true, level > 0) }, d) }
     private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, fps, light, level > 0) }
     fun flip() { Light.at = null; prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
