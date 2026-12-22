@@ -21,6 +21,10 @@ class LoopTest {
     private fun go(a: Class<*>) = c.startActivity(Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     private fun sh(s: String) = ins.uiAutomation.executeShellCommand(s).close()
 
+    private fun tap(label: String) {
+        fun look(n: android.view.accessibility.AccessibilityNodeInfo?): Boolean { n ?: return false; if (n.contentDescription?.toString() == label && n.isClickable) return n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); return (0 until n.childCount).any { look(n.getChild(it)) } }
+        until("button $label", 10) { look(ins.uiAutomation.rootInActiveWindow) }
+    }
     @Test fun wholeNight() {
         Meet.testHost = "10.0.2.2"
         for (p in listOf("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")) sh("pm grant ${c.packageName} android.permission.$p")
@@ -71,8 +75,9 @@ class LoopTest {
         Thread.sleep(3000); assertFalse("video must wait on data", ParentService.inst!!.watching); shot("8-data")
         ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         val calm = ParentService.inst!!.alarm; if (calm == null) until("cry alarm on data", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY || BabyService.inst!!.cry.isCrying() }
-        ui { ParentService.inst!!.ok(); ParentService.inst!!.watching = true }
+        ui { ParentService.inst!!.ok() }; Thread.sleep(1500); tap("Video")
         val f1 = ParentService.inst!!.video.frames; until("video on data", 25) { ParentService.inst!!.video.frames > f1 + 10 }
+        shot("8-datavideo")
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")
         ui { c.stopService(Intent(c, ParentService::class.java)); c.stopService(Intent(c, BabyService::class.java)) }
