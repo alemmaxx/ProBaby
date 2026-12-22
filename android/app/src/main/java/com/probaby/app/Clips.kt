@@ -42,6 +42,7 @@ class Clips(c: Context) {
             "ping" -> return JSONObject().put("t", "pong")
             "list" -> return JSONObject().put("t", "list").put("a", JSONArray().apply { list().take(500).forEach { put(JSONObject().put("n", it.name).put("s", it.length())) } })
         }
+        if (j.optString("t") == "del" && j.has("a")) { val a = j.getJSONArray("a"); for (i in 0 until a.length()) a.optString(i).let { if (ok(it)) File(dir, it).delete() }; return answer(JSONObject().put("t", "list")) }
         if (!ok(n)) return null
         val f = File(dir, n); if (!f.exists()) return JSONObject().put("t", "gone").put("n", n)
         return when (j.optString("t")) {

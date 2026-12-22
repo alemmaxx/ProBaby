@@ -108,7 +108,7 @@ class LoopTest {
         mr.getFrameAtTime(3_000_000)!!.let { b -> File(c.getExternalFilesDir(null), "clip.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } }
         ui { ParentService.inst!!.rec(2, 2) }; Thread.sleep(1500)
         go(RecActivity::class.java); Thread.sleep(5000); shot("10-rec")
-        until("open clip", 15) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Menangis") } }; Thread.sleep(4000); shot("11-play")
+        until("open clip", 15) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Menangis") } }; until("plays", 20) { RecActivity.played != null }; Thread.sleep(1500); shot("11-play")
         // save: a copy in this phone's gallery
         fun inGallery(): Int = c.contentResolver.query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, "_display_name LIKE 'ProBaby-%'", null, null)?.use { it.count } ?: 0
         val g0 = inGallery(); tap("Simpan"); until("in the gallery", 15) { inGallery() == g0 + 1 }; Thread.sleep(500)
@@ -204,7 +204,13 @@ class LoopTest {
         shot("8-datavideo")
         // recordings over mobile data: list, pictures and saving
         ui { ParentService.inst!!.rec(0, 2) }; go(RecActivity::class.java); until("gallery on data", 30) { find(ins.uiAutomation.rootInActiveWindow, "Menangis") }; Thread.sleep(4000); shot("8b-datarec")
-        val g1 = inGallery(); until("save on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Simpan Menangis") } }; until("saved over data", 60) { inGallery() == g1 + 1 }; ins.uiAutomation.performGlobalAction(1); Thread.sleep(1500)
+        val g1 = inGallery(); until("save on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Simpan Menangis") } }; until("saved over data", 60) { inGallery() == g1 + 1 }; RecActivity.played = null
+        // an unseen recording starts while it is still arriving over data; then all are ticked and deleted
+        until("play on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") } }; until("plays on data", 30) { RecActivity.played != null }; Thread.sleep(1500); shot("8c-dataplay"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
+        until("tick all", 5) { press(ins.uiAutomation.rootInActiveWindow) { it == "Pilih semua" } }; Thread.sleep(500); shot("8d-all"); val cnt = BabyService.inst!!.clips.list().size
+        until("delete all", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Padam ($cnt)") }; Thread.sleep(1000); until("sure", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Padam") || pressText(ins.uiAutomation.rootInActiveWindow, "PADAM") }
+        until("all deleted", 15) { BabyService.inst!!.clips.list().isEmpty() && find(ins.uiAutomation.rootInActiveWindow, "Belum ada rakaman") }
+        ins.uiAutomation.performGlobalAction(1); Thread.sleep(1500)
         assertTrue("seen online over data", Finder.data(c, real)); assertFalse(Finder.data(c, gone))
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")

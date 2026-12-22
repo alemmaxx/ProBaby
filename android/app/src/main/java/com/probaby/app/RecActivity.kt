@@ -11,11 +11,9 @@ import android.widget.MediaController
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.text.SimpleDateFormat
@@ -25,9 +23,9 @@ import java.util.Locale
 /* On the parent's phone: recording choices and the list of recordings kept on the baby phone */
 class RecActivity : AppCompatActivity() {
     private lateinit var modes: LinearLayout; private lateinit var sizes: LinearLayout; private lateinit var zone: TextView; private lateinit var info: TextView; private lateinit var list: LinearLayout; private lateinit var root: FrameLayout
+    private lateinit var bar: LinearLayout
     private var link: Link? = null; private var clips: List<kotlin.Pair<String, Long>>? = null; private var limit = 60
-    private var getting: String? = null; private var out: FileOutputStream? = null; private var got = 0L; private var player: View? = null; private var visible = false; private var dialing = false
-    private val cache get() = File(cacheDir, "clip.mp4")
+    private var getting: String? = null; private var part: Chunks? = null; private var player: View? = null; private var visible = false; private var dialing = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Lang.en = Prefs(this).en
@@ -37,11 +35,12 @@ class RecActivity : AppCompatActivity() {
         val all = col(); modes = row(); all.addView(modes, lp(FILL, WRAP)); sizes = row(); all.addView(sizes, lp(FILL, WRAP, t = dp(8)))
         zone = txt(t("Pilih kawasan katil", "Choose the bed area"), 15, C.LAMP, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD, 14); minHeight = dp(48); setOnClickListener { startActivity(Intent(this@RecActivity, ParentActivity::class.java).putExtra("zone", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }
         all.addView(zone, lp(FILL, WRAP, t = dp(8)))
-        list = col(); all.addView(list, lp(FILL, WRAP, t = dp(14), b = dp(16))); r.addView(ScrollView(this).apply { addView(all); isVerticalScrollBarEnabled = false }, lp(FILL, 0, 1f))
+        bar = row(); all.addView(bar, lp(FILL, WRAP, t = dp(14)))
+        list = col(); all.addView(list, lp(FILL, WRAP, t = dp(8), b = dp(16))); r.addView(ScrollView(this).apply { addView(all); isVerticalScrollBarEnabled = false }, lp(FILL, 0, 1f))
         root.addView(r); setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (player != null) shut() else finish() } })
     }
-    private fun chip(row: LinearLayout, s: String, on: Boolean, f: () -> Unit) = row.addView(txt(s, 13, if (on) C.NIGHT else C.CREAM, true).apply { gravity = Gravity.CENTER; background = tapBox(if (on) C.LAMP else C.CARD, 14); minHeight = dp(46); isSelected = on; setOnClickListener { f() } }, lp(0, FILL, 1f, l = dp(3), r = dp(3)))
+    private fun chip(row: LinearLayout, s: String, on: Boolean, f: () -> Unit) = row.addView(txt(s, 12, if (on) C.NIGHT else C.CREAM, true).apply { gravity = Gravity.CENTER; background = tapBox(if (on) C.LAMP else C.CARD, 14); minHeight = dp(46); isSelected = on; setOnClickListener { f() } }, lp(0, FILL, 1f, l = dp(3), r = dp(3)))
 
     private fun change(m: Int, g: Int) { val s = ParentService.inst; if (s?.on == true) { s.rec(m, g); draw() } else Toast.makeText(this, if (Prefs(this).pair == null) t("Tambah kamera dulu", "Add a camera first") else t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show() }
     private var drawn = ""
@@ -56,7 +55,7 @@ class RecActivity : AppCompatActivity() {
         val c = clips
         val st = when (s?.recState ?: "") { "WRITING" -> t("Sedang merakam", "Recording now"); "FULL" -> t("Storan penuh", "Storage full"); "HOT" -> t("Panas · rakaman berhenti", "Hot · recording paused"); else -> "" }
         info.text = when {
-            getting != null -> (if (getting in saves) t("Menyimpan…", "Saving…") else t("Memuat turun…", "Loading…")) + " " + pct + "%"
+            getting != null -> (if (getting in saves) t("Menyimpan…", "Saving…") else t("Memuat turun…", "Loading…")) + " " + (part?.percent() ?: 0) + "%"
             s == null || !s.on -> t("Tidak bersambung", "Not connected")
             c == null && s.babyVersion in 1 until Update.code(this) -> t("Kemas kini telefon bayi", "Update the baby phone")
             c == null -> t("Membuka…", "Opening…")
@@ -66,33 +65,52 @@ class RecActivity : AppCompatActivity() {
             else -> "${c.size} " + t("rakaman", "recordings")
         }
     }
-    private var pct = 0
-    /* the gallery: two in a row, tap to watch, arrow to save on this phone */
+    /* the list, as in ProMultiCam: tick, picture, then Play, Save and Delete */
+    private val ticked = LinkedHashSet<String>(); private val ticks = HashMap<String, android.widget.CheckBox>()
+    private fun mini(ic: Int, label: String, about: String, color: Int, f: () -> Unit) = col().apply { gravity = Gravity.CENTER; background = tapBox(C.CARD2, 12); contentDescription = "$label $about"; setOnClickListener { f() }
+        addView(icon(ic, color), lp(dp(20), dp(20))); addView(txt(label, 10, color).apply { maxLines = 1 }, lp(WRAP, WRAP, t = dp(2))) }
+    private fun tools() {
+        bar.removeAllViews(); val c = clips; bar.visibility = if (c.isNullOrEmpty()) View.GONE else View.VISIBLE; if (c.isNullOrEmpty()) return
+        val every = ticked.size == c.size
+        bar.addView(android.widget.CheckBox(this).apply { buttonTintList = android.content.res.ColorStateList.valueOf(C.LAMP); text = t("Semua", "All"); textSize = 15f; setTextColor(C.CREAM); minHeight = dp(46); isChecked = every
+            contentDescription = t("Pilih semua", "Select all"); setOnClickListener { if (every) ticked.clear() else c.forEach { ticked.add(it.first) }; ticks.forEach { (n, b) -> b.isChecked = n in ticked }; tools() } }, lp(0, WRAP, 1f))
+        if (ticked.isNotEmpty()) {
+            fun b(s: String, col: Int, f: () -> Unit) = bar.addView(txt(s, 14, col, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD2, 14); setPadding(dp(16), 0, dp(16), 0); setOnClickListener { f() } }, lp(WRAP, dp(46), l = dp(8)))
+            b(t("Simpan", "Save") + " (${ticked.size})", C.LAMP) { val l = ticked.toList(); ticked.clear(); ticks.values.forEach { it.isChecked = false }; tools(); l.forEach { save(it) } }
+            b(t("Padam", "Delete") + " (${ticked.size})", C.ROSE) { remove(ticked.toList()) }
+        }
+    }
+    private fun remove(l: List<String>) {
+        val k = l.count { Clips.kept(it) }
+        ask((if (l.size == 1) t("Padam rakaman ini?", "Delete this recording?") else t("Padam ${l.size} rakaman?", "Delete ${l.size} recordings?")) + (if (k > 0) t(" ($k ditanda Kekal)", " ($k marked Keep)") else ""), t("Padam", "Delete")) {
+            if (!can) { Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show(); return@ask }
+            saves.removeAll(l.toSet()); shut(); if (getting in l) stopGet(); wiped = -1; going.addAll(l); ticked.removeAll(l.toSet()); clips = clips?.filter { it.first !in going }; rows(); draw(); wipe(); if (getting == null) saves.firstOrNull()?.let { load(it) } }
+    }
+    private val going = LinkedHashSet<String>()
+    private fun wipe() { if (going.isNotEmpty()) tell(JSONObject().put("t", "del").put("n", going.first()).put("a", org.json.JSONArray(going.toList()))) }
     private fun rows() {
-        list.removeAllViews(); pics.clear(); val c = clips ?: return
+        list.removeAllViews(); pics.clear(); ticks.clear(); val c = clips ?: return
+        ticked.retainAll(c.map { it.first }.toSet()); tools()
         val inp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US); val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        val h = ((resources.displayMetrics.widthPixels - dp(46)) / 2 * 1.15f).toInt()
-        c.take(limit).chunked(2).forEach { two ->
-            val line = row()
-            two.forEachIndexed { at, (n, z) ->
-                val d = try { inp.parse(n.take(15)) } catch (e: Exception) { null } ?: Date()
-                val time = (if (n.startsWith(day)) t("Hari ini", "Today") else SimpleDateFormat("d/M", Locale.US).format(d)) + " " + SimpleDateFormat("HH:mm", Locale.US).format(d)
-                val (ic, what) = when { "-cry" in n -> R.drawable.ic_ear to t("Menangis", "Crying"); "-move" in n -> R.drawable.ic_baby to t("Bergerak", "Moving"); else -> R.drawable.ic_rec to t("Rakaman", "Recording") }
-                val im = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }; val len = txt("", 12, C.CREAM, true).apply { background = box(0xAA000000.toInt(), 6); setPadding(dp(6), dp(2), dp(6), dp(2)); visibility = View.GONE }
-                val top = FrameLayout(this).apply { background = box(C.NIGHT, 12); clipToOutline = true
-                    addView(icon(ic, if ("-cry" in n) C.LAMP else C.MINT), FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)); addView(im, FrameLayout.LayoutParams(FILL, FILL))
-                    addView(len, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(6), dp(6)) })
-                    if (Clips.kept(n)) addView(icon(R.drawable.ic_star, C.LAMP), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6), dp(6), 0) }) }
-                val done = base(n) in saved
-                val save = icon(if (done) R.drawable.ic_ok else R.drawable.ic_save, if (done) C.MINT else C.LAMP).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); isClickable = true; contentDescription = t("Simpan", "Save") + " $what $time"; setOnClickListener { save(n) } }
-                line.addView(col().apply { background = tapBox(C.CARD, 16); setPadding(dp(6), dp(6), dp(6), 0); contentDescription = "$what $time"; setOnClickListener { fetch(n) }
-                    addView(top, lp(FILL, h))
-                    addView(row().apply { gravity = Gravity.CENTER_VERTICAL; addView(col().apply { addView(txt(what, 14, C.CREAM, true).apply { maxLines = 1 }); addView(txt("$time · ${"%.1f".format(z / 1e6)} MB", 11, C.SOFT).apply { maxLines = 1 }) }, lp(0, WRAP, 1f, l = dp(6))); addView(save, lp(dp(46), dp(46))) }) },
-                    lp(0, WRAP, 1f, l = if (at == 1) dp(5) else 0, r = if (at == 0) dp(5) else 0))
-                pics[n] = im to len; thumbFile(n)?.let { show(n, it) }
-            }
-            if (two.size == 1) line.addView(View(this), lp(0, dp(1), 1f, l = dp(5)))
-            list.addView(line, lp(FILL, WRAP, b = dp(10)))
+        c.take(limit).forEach { (n, z) ->
+            val d = try { inp.parse(n.take(15)) } catch (e: Exception) { null } ?: Date()
+            val time = (if (n.startsWith(day)) t("Hari ini", "Today") else SimpleDateFormat("d/M", Locale.US).format(d)) + " " + SimpleDateFormat("HH:mm", Locale.US).format(d)
+            val (ic, what) = when { "-cry" in n -> R.drawable.ic_ear to t("Menangis", "Crying"); "-move" in n -> R.drawable.ic_baby to t("Bergerak", "Moving"); else -> R.drawable.ic_rec to t("Rakaman", "Recording") }
+            val about = "$what $time"
+            val im = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }; val len = txt("", 10, C.CREAM, true).apply { background = box(0xAA000000.toInt(), 5); setPadding(dp(4), 0, dp(4), 0); visibility = View.GONE }
+            val top = FrameLayout(this).apply { background = box(C.NIGHT, 10); clipToOutline = true
+                addView(icon(ic, if ("-cry" in n) C.LAMP else C.MINT), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); addView(im, FrameLayout.LayoutParams(FILL, FILL))
+                addView(len, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(3), dp(3)) })
+                if (Clips.kept(n)) addView(icon(R.drawable.ic_star, C.LAMP), FrameLayout.LayoutParams(dp(16), dp(16), Gravity.TOP or Gravity.START).apply { setMargins(dp(3), dp(3), 0, 0) }) }
+            val tick = android.widget.CheckBox(this).apply { buttonTintList = android.content.res.ColorStateList.valueOf(C.LAMP); isChecked = n in ticked; contentDescription = t("Pilih", "Select") + " " + about; setOnClickListener { if (isChecked) ticked.add(n) else ticked.remove(n); tools() } }
+            ticks[n] = tick; val done = base(n) in saved
+            list.addView(row().apply { gravity = Gravity.CENTER_VERTICAL; background = tapBox(C.CARD, 16); setPadding(0, dp(8), dp(8), dp(8)); contentDescription = about; setOnClickListener { fetch(n) }
+                addView(tick, lp(dp(36), dp(48))); addView(top, lp(dp(54), dp(66)))
+                addView(col().apply { addView(txt(what, 14, C.CREAM, true).apply { maxLines = 1 }); addView(txt(time, 11, C.SOFT).apply { maxLines = 1 }); addView(txt("${"%.1f".format(z / 1e6)} MB", 11, C.SOFT)) }, lp(0, WRAP, 1f, l = dp(8)))
+                addView(mini(R.drawable.ic_play, t("Main", "Play"), about, C.CREAM) { fetch(n) }, lp(dp(46), dp(50), l = dp(4)))
+                addView(mini(if (done) R.drawable.ic_ok else R.drawable.ic_save, t("Simpan", "Save"), about, if (done) C.MINT else C.LAMP) { save(n) }, lp(dp(46), dp(50), l = dp(4)))
+                addView(mini(R.drawable.ic_bin, t("Padam", "Delete"), about, C.ROSE) { remove(listOf(n)) }, lp(dp(46), dp(50), l = dp(4))) }, lp(FILL, WRAP, b = dp(8)))
+            pics[n] = im to len; thumbFile(n)?.let { show(n, it) }
         }
         if (c.size > limit) list.addView(big(t("Lagi", "More"), C.CARD2, C.CREAM) { limit += 60; rows() }, lp(FILL, WRAP, b = dp(16)))
         nextThumb()
@@ -112,17 +130,21 @@ class RecActivity : AppCompatActivity() {
     }
 
     /* ---- save in this phone's gallery ---- */
+    /* watched or saved recordings stay on this phone for a while (up to 300 MB), so they open at once the next time */
+    private val shelf by lazy { File(cacheDir, "rec/" + Integer.toHexString((Prefs(this).pair?.id ?: "").hashCode())).apply { mkdirs(); listFiles()?.forEach { if (it.name.endsWith(".part")) it.delete() } } }
+    private val storing = HashSet<String>()
+    private fun whole(n: String) = File(shelf, base(n) + ".mp4")
+    private fun trim() { var sum = 0L; File(cacheDir, "rec").walkTopDown().filter { it.isFile && it.name.endsWith(".mp4") }.sortedByDescending { it.lastModified() }.forEach { sum += it.length(); if (sum > 300_000_000L && it.name !in storing) it.delete() } }
     private val saves = LinkedHashSet<String>(); private val sp by lazy { getSharedPreferences("saved", 0) }; private val saved get() = sp.all.keys
     private val perm = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) wish?.let { save(it) } }; private var wish: String? = null
     private fun save(n: String) {
         if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != 0) { wish = n; perm.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE); return }
-        if (have == n && getting == null) { store(n); return }
+        if (whole(n).exists()) { store(n); return }
         if (!can) { Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show(); return }
-        saves.add(n); if (getting == null) load(n)
+        saves.add(n); if (getting == null) load(n); draw()
     }
     private fun store(n: String) {
-        saves.remove(n); val name = "ProBaby-" + base(n).take(15) + ".mp4"; val src = File(cacheDir, "save.mp4")
-        try { cache.copyTo(src, true) } catch (e: Exception) { failed(); return }
+        saves.remove(n); val name = "ProBaby-" + base(n).take(15) + ".mp4"; val src = whole(n); storing.add(src.name)
         Thread({
             val ok = try {
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -131,7 +153,7 @@ class RecActivity : AppCompatActivity() {
                     try { contentResolver.openOutputStream(u)!!.use { o -> src.inputStream().use { it.copyTo(o) } }; v.clear(); v.put(android.provider.MediaStore.Video.Media.IS_PENDING, 0); contentResolver.update(u, v, null, null); true } catch (e: Exception) { contentResolver.delete(u, null, null); false }
                 } else { @Suppress("DEPRECATION") val f = File(File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES), "ProBaby").apply { mkdirs() }, name); src.copyTo(f, true); android.media.MediaScannerConnection.scanFile(this, arrayOf(f.path), null, null); true }
             } catch (e: Exception) { false }
-            src.delete(); runOnUiThread { if (ok) { sp.edit().putBoolean(base(n), true).apply(); Toast.makeText(this, t("Disimpan dalam Galeri", "Saved to Gallery"), Toast.LENGTH_SHORT).show(); if (!isDestroyed) rows() } else failed() }
+            runOnUiThread { storing.remove(src.name); if (ok) { sp.edit().putBoolean(base(n), true).apply(); Toast.makeText(this, t("Disimpan dalam Galeri", "Saved to Gallery"), Toast.LENGTH_SHORT).show(); if (!isDestroyed) rows() } else failed() }
         }, "pb-save").start()
     }
     private fun failed() = Toast.makeText(this, t("Gagal simpan", "Could not save"), Toast.LENGTH_SHORT).show()
@@ -143,7 +165,7 @@ class RecActivity : AppCompatActivity() {
         dialing = true
         Thread({
             val k = Socket(); try { k.connect(InetSocketAddress(p.ip, p.port), 3000) } catch (e: Exception) { runOnUiThread { dialing = false }; return@Thread }
-            val l = Link(k, false, Wire.unb64(p.key), { l, _ -> l.send(JSONObject().put("t", "list")) }, { l, j -> runOnUiThread { msg(l, j) } }, { l -> runOnUiThread { if (link === l) { link = null; stopGet() } } }, "file")
+            val l = Link(k, false, Wire.unb64(p.key), { l, _ -> l.send(JSONObject().put("t", "list")) }, { l, j -> runOnUiThread { msg(l, j) } }, { l -> runOnUiThread { if (link === l) link = null } }, "file")
             runOnUiThread { dialing = false; if (visible) { link = l; l.start() } else l.close() }
         }, "pb-files").start()
     }
@@ -155,49 +177,91 @@ class RecActivity : AppCompatActivity() {
         if (link !== l || !visible) return
         when (j.optString("t")) {
             "list" -> { val a = j.getJSONArray("a"); val new = (0 until a.length()).map { a.getJSONObject(it) }.map { it.optString("n") to it.optLong("s") }.filter { Clips.ok(it.first) }
-                if (new != clips) { clips = new; val live = new.map { base(it.first) }.toSet(); thumbs.listFiles()?.forEach { if (it.name.substringBefore(".") !in live) it.delete() }; rows() }; draw() }
+                going.retainAll(new.map { it.first }.toSet()); if (going.isNotEmpty()) { val left = going.size; if (left != wiped) { wiped = left; wipe() } else { going.clear(); wiped = -1 } } else wiped = -1
+                val seen = new.filter { it.first !in going }
+                if (seen != clips) { clips = seen; val live = new.map { base(it.first) }.toSet(); thumbs.listFiles()?.forEach { if (it.name.substringBefore(".") !in live) it.delete() }; shelf.listFiles()?.forEach { if (it.name.substringBefore(".") !in live && it.name !in storing) it.delete() }; rows() }; draw() }
             "gone" -> { saves.remove(j.optString("n")); if (asked == j.optString("n")) asked = null; if (getting == j.optString("n")) stopGet(); tell(JSONObject().put("t", "list")) }
             "thumb" -> { val n = j.optString("n"); if (n != asked) return; asked = null
                 val d = try { java.util.Base64.getDecoder().decode(j.optString("d")) } catch (e: Exception) { ByteArray(0) }
                 if (d.isEmpty()) noThumb.add(n) else { val f = File(thumbs, base(n) + "." + j.optLong("s") + ".jpg"); try { f.writeBytes(d); show(n, f) } catch (e: Exception) { noThumb.add(n) } }; nextThumb() }
-            "chunk" -> { val n = j.optString("n"); if (n != getting || j.optLong("o") != got) return
-                val d = java.util.Base64.getDecoder().decode(j.optString("d")); try { out?.write(d) } catch (e: Exception) { stopGet(); return }
-                got += d.size; heardAt = android.os.SystemClock.elapsedRealtime(); val z = j.optLong("z"); pct = if (z > 0) (got * 100 / z).toInt() else 100
-                if (got >= z || d.isEmpty()) { stopGet(); have = n; if (n in saves) store(n) else play(n); saves.firstOrNull()?.let { load(it) } ?: nextThumb() } else more(n); draw() }
+            "chunk" -> { val n = j.optString("n"); val p = part; if (n != getting || p == null) return
+                try { p.got(j.optLong("o"), java.util.Base64.getDecoder().decode(j.optString("d")), Chunks.now()) } catch (e: Exception) { lost(t("Storan penuh", "Storage full")); return }
+                if (p.done()) { File(shelf, base(n) + ".part").renameTo(whole(n)); getting = null; part = null; if (playing !== p) p.close(); trim(); if (n in saves) store(n); saves.firstOrNull()?.let { load(it) } ?: nextThumb() }
+                draw() }
         }
     }
-    private var have: String? = null; private var heardAt = 0L
-    private fun more(n: String) = tell(JSONObject().put("t", "get").put("n", n).put("o", got).put("m", if (link != null) 90_000 else 40_000))
+    private var wiped = -1; private var playing: Chunks? = null
+    private fun lost(s: String) { saves.clear(); shut(); stopGet(); draw(); Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
     private fun fetch(n: String) {
-        if (getting != null) return
-        if (have == n) { play(n); return }
+        if (whole(n).exists()) { whole(n).setLastModified(System.currentTimeMillis()); play(n, null); return }
         if (!can) { Toast.makeText(this, t("Tidak bersambung", "Not connected"), Toast.LENGTH_SHORT).show(); return }
-        load(n)
+        if (getting != n) load(n); part?.let { play(n, it) }
     }
-    private fun load(n: String) { have = null; out = FileOutputStream(cache); got = 0; pct = 0; getting = n; heardAt = android.os.SystemClock.elapsedRealtime(); more(n); draw() }
-    private fun stopGet() { try { out?.close() } catch (e: Exception) {}; out = null; getting = null }
-    private fun play(n: String) {
-        shut()
-        val v = VideoView(this); val box = FrameLayout(this)
+    /* fetches one recording; a player can start on it at once */
+    private fun load(n: String) {
+        stopGet(); val z = clips?.firstOrNull { it.first == n }?.second ?: 0; if (z <= 0) { saves.remove(n); return }
+        if (cacheDir.usableSpace < z + 50_000_000) { saves.clear(); Toast.makeText(this, t("Storan penuh", "Storage full"), Toast.LENGTH_SHORT).show(); return }
+        try { val f = File(shelf, base(n) + ".part"); f.delete(); getting = n
+            part = Chunks(f, z, if (link != null) 8 else 4, Chunks.now()) { o -> tell(JSONObject().put("t", "get").put("n", n).put("o", o).put("m", Chunks.SIZE)) }.also { it.pump(Chunks.now()) } } catch (e: Exception) { stopGet() }
+        draw()
+    }
+    private fun stopGet() { part?.close(); part = null; getting?.let { File(shelf, base(it) + ".part").delete() }; getting = null }
+    /* plays while it is still arriving */
+    private var mp: android.media.MediaPlayer? = null; private var reader: Chunks.Reader? = null; private var ctl: MediaController? = null
+    private fun play(n: String, c: Chunks?) {
+        shut(true); val rd = c?.Reader(); reader = rd; playing = c
+        val m = android.media.MediaPlayer(); mp = m; var ready = false; val box = FrameLayout(this)
+        val v = android.view.SurfaceView(this); val wait = android.widget.ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.LAMP) }
         val p = col().apply { setBackgroundColor(C.NIGHT); setPadding(dp(14), dp(14), dp(14), dp(14)); isClickable = true; addView(box, lp(FILL, 0, 1f)) }
-        box.addView(v, FrameLayout.LayoutParams(FILL, WRAP, Gravity.CENTER))
+        box.addView(v, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER)); box.addView(wait, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        val ctrl = MediaController(this, false); ctl = ctrl
+        ctrl.setMediaPlayer(object : MediaController.MediaPlayerControl {
+            private fun ok() = ready && mp === m
+            override fun start() { if (ok()) m.start() }
+            override fun pause() { if (ok()) m.pause() }
+            override fun getDuration() = if (ok()) m.duration else 0
+            override fun getCurrentPosition() = if (ok()) m.currentPosition else 0
+            override fun seekTo(x: Int) { if (ok()) m.seekTo(x) }
+            override fun isPlaying() = ok() && m.isPlaying
+            override fun getBufferPercentage() = if (c == null) 100 else c.percent()
+            override fun canPause() = true; override fun canSeekBackward() = true; override fun canSeekForward() = true; override fun getAudioSessionId() = 0 })
+        ctrl.setAnchorView(box); box.setOnClickListener { if (ready && mp === m) { if (ctrl.isShowing) ctrl.hide() else ctrl.show() } }
+        m.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0 && box.width > 0) { val k = minOf(box.width / w.toFloat(), box.height / h.toFloat()); v.layoutParams = FrameLayout.LayoutParams((w * k).toInt(), (h * k).toInt(), Gravity.CENTER) } }
+        m.setOnInfoListener { _, w, _ -> if (w == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_START) wait.visibility = View.VISIBLE else if (w == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_END || w == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) wait.visibility = View.GONE; false }
+        m.setOnPreparedListener { if (mp === m) { ready = true; played = n; wait.visibility = View.GONE; m.start(); ctrl.isEnabled = true; if (visible) ctrl.show(2500) } }
+        m.setOnErrorListener { _, _, _ -> if (mp === m) { Toast.makeText(this, t("Rakaman rosak", "Recording is damaged"), Toast.LENGTH_SHORT).show(); shut() }; true }
+        var begun = false
+        v.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(h: android.view.SurfaceHolder) { if (mp !== m) return
+                try { m.setDisplay(h); if (begun) return; begun = true
+                    if (rd == null) m.setDataSource(whole(n).path) else m.setDataSource(object : android.media.MediaDataSource() {
+                        override fun readAt(x: Long, b: ByteArray, o: Int, l: Int) = rd.read(x, b, o, l)
+                        override fun getSize() = rd.size()
+                        override fun close() { rd.stop() } })
+                    m.prepareAsync() } catch (e: Exception) { shut() } }
+            override fun surfaceChanged(h: android.view.SurfaceHolder, a: Int, b: Int, d: Int) {}
+            override fun surfaceDestroyed(h: android.view.SurfaceHolder) { if (mp === m) try { m.setDisplay(null) } catch (e: Exception) {} } })
         val b = row(); fun add(i: Int, s: String, f: () -> Unit) = b.addView(IconBtn(this, i, s, f), lp(0, WRAP, 1f, l = dp(4), r = dp(4)))
         add(R.drawable.ic_save, t("Simpan", "Save")) { save(n) }
         add(R.drawable.ic_star, if (Clips.kept(n)) t("Lepas", "Unkeep") else t("Kekal", "Keep")) { tell(JSONObject().put("t", "keep").put("n", n)); Toast.makeText(this, if (Clips.kept(n)) t("Auto padam", "Auto delete") else t("Tidak akan dipadam", "Will not be removed"), Toast.LENGTH_SHORT).show(); shut() }
-        add(R.drawable.ic_bin, t("Padam", "Delete")) { ask(t("Padam rakaman ini?", "Delete this recording?"), t("Padam", "Delete")) { tell(JSONObject().put("t", "del").put("n", n)); shut() } }
+        add(R.drawable.ic_bin, t("Padam", "Delete")) { remove(listOf(n)) }
         add(R.drawable.ic_moon, t("Tutup", "Close")) { shut() }
         p.addView(b, lp(FILL, WRAP, t = dp(12))); root.addView(p, FrameLayout.LayoutParams(FILL, FILL)); player = p
-        v.setMediaController(MediaController(this).apply { setAnchorView(box) }); v.setOnErrorListener { _, _, _ -> Toast.makeText(this, t("Rakaman rosak", "Recording is damaged"), Toast.LENGTH_SHORT).show(); shut(); true }
-        v.setVideoPath(cache.path); v.start()
     }
-    private fun shut() { player?.let { root.removeView(it) }; player = null }
+    companion object { @Volatile var played: String? = null }   // the last recording that really started playing (for the test)
+    private fun shut(next: Boolean = false) {
+        reader?.stop(); reader = null; ctl?.let { try { it.hide() } catch (e: Exception) {} }; ctl = null
+        val m = mp; mp = null; if (m != null) Thread({ try { m.release() } catch (e: Exception) {} }, "pb-play").start()
+        player?.let { root.removeView(it) }; player = null; playing?.let { if (it !== part) it.close() }; playing = null
+        if (!next && getting != null && getting !in saves) { stopGet(); saves.firstOrNull()?.let { load(it) } }      // closed early: no more data is used
+    }
     private var n = 0
     private val poll = object : Runnable { override fun run() { if (!visible) return
         ParentService.inst?.let { it.onFile = { j -> if (link == null) msg(null, j) } }
-        if (getting != null && android.os.SystemClock.elapsedRealtime() - heardAt > 20_000) { stopGet(); saves.clear(); Toast.makeText(this@RecActivity, t("Talian putus", "Connection lost"), Toast.LENGTH_SHORT).show() }
+        part?.let { if (Chunks.now() - it.lastAt() > 25_000) lost(t("Talian putus", "Connection lost")) else it.pump(Chunks.now()) }
         draw(); dial(); link?.send(JSONObject().put("t", "ping"))
         if (getting == null) { if (++n % (if (link != null) 5 else 20) == 0 || clips == null) tell(JSONObject().put("t", "list")); nextThumb() }   // on data: ask less often
         root.postDelayed(this, 1500) } }
     override fun onStart() { super.onStart(); visible = true; root.post(poll) }
-    override fun onStop() { super.onStop(); visible = false; root.removeCallbacks(poll); ParentService.inst?.onFile = null; link?.close(); link = null; stopGet(); saves.clear(); asked = null; have = null; shut(); cache.delete() }
+    override fun onStop() { super.onStop(); visible = false; root.removeCallbacks(poll); ParentService.inst?.onFile = null; link?.close(); link = null; saves.clear(); shut(); stopGet(); asked = null }
 }
