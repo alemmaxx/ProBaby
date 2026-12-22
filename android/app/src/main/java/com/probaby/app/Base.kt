@@ -41,6 +41,9 @@ class Prefs(c: Context) {
     /* the phone's own model name, until the parent types a better one */
     @Synchronized fun name(id: String, n: String, typed: Boolean) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; val x = n.trim().take(24); if (x.isEmpty() || (!typed && o.optBoolean("c")) || (o.optString("n") == x && o.optBoolean("c") == typed)) return; o.put("n", x).put("c", typed); save(l) }
     @Synchronized fun forget(id: String) { save(all().filter { idOf(it) != id }); if (pair?.id == id) pair = null }
+    @Synchronized fun moved(v: Pair) { if (all().any { idOf(it) == v.id }) keep(v) }
+    /* listen to every saved baby phone at the same time */
+    var together get() = p.getBoolean("together", false); set(v) { p.edit().putBoolean("together", v).apply() }
     /* also connect over the internet when away from home */
     var data get() = p.getBoolean("data", true); set(v) { p.edit().putBoolean("data", v).apply() }
     /* baby phone: recording. 0 off, 1 sound, 2 sound + movement, 3 always */
@@ -52,6 +55,8 @@ class Prefs(c: Context) {
     /* parent phone: last sleep sound choices */
     var sndVol get() = p.getInt("sndVol", 0); set(v) { p.edit().putInt("sndVol", v).apply() }
     var sndMin get() = p.getInt("sndMin", 30); set(v) { p.edit().putInt("sndMin", v).apply() }
+    /* baby phone: sing first, ring after a minute */
+    var soothe get() = p.getBoolean("soothe", false); set(v) { p.edit().putBoolean("soothe", v).apply() }
     var zone get() = p.getString("zone", "") ?: ""; set(v) { p.edit().putString("zone", v).apply() }
     /* the crying alarm on this phone; warnings (line lost, battery, microphone) always ring */
     var quiet get() = p.getBoolean("quiet", false); set(v) { p.edit().putBoolean("quiet", v).apply() }

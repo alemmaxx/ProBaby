@@ -77,7 +77,9 @@ class SoundPlayer(private val c: Context, private val done: () -> Unit) {
    otherwise the phone's own torch switch is used. (Focus as in ProMultiCam.) */
 object Light {
     /* the chosen point, 0..1 of the upright picture; null = automatic */
-    @Volatile var at: FloatArray? = null; @Volatile var focused = 0; @Volatile private var lit = false
+    @Volatile var at: FloatArray? = null; @Volatile var focused = 0; @Volatile private var lit = false; @Volatile var dark = false; private set
+    /* a dark room: let the camera collect light for longer */
+    fun dark(v: Boolean, cap: CameraVideoCapturer?, fps: Int, wide: Boolean) { dark = v; cap?.let { session(it, fps, wide, false, false) } }
     fun has(c: Context) = c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH)
     fun set(c: Context, cap: CameraVideoCapturer?, fps: Int, on: Boolean, wide: Boolean) {
         lit = on; if (cap != null && session(cap, fps, wide, false, true) != null) return
@@ -102,9 +104,10 @@ object Light {
         h.post { try {
             val rb = dev.createCaptureRequest(CameraDevice.TEMPLATE_RECORD); rb.addTarget(sf)
             @Suppress("UNCHECKED_CAST")
-            ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.minByOrNull { Math.abs(it.upper - fps) * 10 + it.lower }?.let { rb.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it as Range<Int>) }
+            ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.minByOrNull { if (dark) it.lower * 10 + Math.abs(it.upper - 15) else Math.abs(it.upper - fps) * 10 + it.lower }?.let { rb.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it as Range<Int>) }
             rb.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO); rb.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
             if (ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES)?.contains(CameraMetadata.CONTROL_AE_ANTIBANDING_MODE_AUTO) == true) rb.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, CameraMetadata.CONTROL_AE_ANTIBANDING_MODE_AUTO)
+            if (dark) ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)?.let { q -> val st = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0.33f; rb.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, Math.round(1.5f / maxOf(0.05f, st)).coerceIn(q.lower, q.upper)) }
             val af = ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf()
             if (af.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) rb.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
             if (flash) rb.set(CaptureRequest.FLASH_MODE, if (lit) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
@@ -144,6 +147,14 @@ class CryLog(c: Context) {
         } else if (open) { open = false; save(now) }
     }
     private fun save(now: Long) { l.removeAll { it[0] < now - 14 * 86400 || it[0] > now + 86400 }; while (l.size > 400) l.removeAt(0); val s = json().toString(); Thread { synchronized(f) { try { f.writeText(s) } catch (e: Exception) {} } }.start() }
+    /* when the camera was on, so the report knows what it can tell about */
+    private val f2 = File(c.filesDir, "watch.json"); private val w = ArrayList<LongArray>(); private var saved = 0L
+    init { try { val a = JSONArray(f2.readText()); for (i in 0 until a.length()) a.getJSONArray(i).let { w.add(longArrayOf(it.getLong(0), it.getLong(1))) } } catch (e: Exception) {} }
+    fun alive(now: Long = System.currentTimeMillis() / 1000) {
+        val e = w.lastOrNull(); if (e != null && now >= e[0] && now - (e[0] + e[1]) < 180) e[1] = now - e[0] else w.add(longArrayOf(now, 0))
+        if (now - saved > 120 || now < saved) { saved = now; w.removeAll { it[0] < now - 14 * 86400 || it[0] > now + 86400 }; while (w.size > 300) w.removeAt(0); val s = watched().toString(); Thread { synchronized(f2) { try { f2.writeText(s) } catch (e: Exception) {} } }.start() }
+    }
+    fun watched() = JSONArray().apply { w.forEach { put(JSONArray().put(it[0]).put(it[1])) } }
     fun json() = JSONArray().apply { l.takeLast(400).forEach { put(JSONArray().put(it[0]).put(it[1])) } }
 }
 
@@ -161,15 +172,27 @@ class LogActivity : androidx.appcompat.app.AppCompatActivity() {
     override fun onCreate(b: android.os.Bundle?) {
         super.onCreate(b); Lang.en = Prefs(this).en
         list = col(); setContentView(col().apply { setPadding(dp(18), dp(16), dp(18), 0)
-            addView(titleBar(t("Log tangisan", "Cry log")), lp(FILL, WRAP, b = dp(12))); addView(android.widget.ScrollView(context).apply { addView(list) }, lp(FILL, 0, 1f)) })
+            addView(titleBar(t("Laporan", "Report")), lp(FILL, WRAP, b = dp(12))); addView(android.widget.ScrollView(context).apply { addView(list) }, lp(FILL, 0, 1f)) })
         list.post(poll)
     }
     private val poll = object : Runnable { override fun run() { if (isDestroyed) return; ParentService.inst?.askLog(); draw(); list.postDelayed(this, 1500) } }
+    private fun long(s: Long) = if (s < 3600) "${s / 60} min" else "${s / 3600}" + t("j", "h") + " ${s % 3600 / 60}m"
+    /* recordings known on this phone, to play the one of a cry */
+    private val clips by lazy { RecActivity.known(this) }
     private fun len(s: Long) = if (s < 60) "$s " + t("saat", "sec") else "${(s + 30) / 60} " + t("minit", "min")
     private fun draw() {
-        val s = ParentService.inst; val a = s?.log; val key = a?.toString() ?: "-${s?.on}"; if (key == drawn) return; drawn = key; list.removeAllViews()
+        val s = ParentService.inst; val a = s?.log; val key = a?.toString()?.plus(s.watch?.length()) ?: "-${s?.on}"; if (key == drawn) return; drawn = key; list.removeAllViews()
         if (a == null) { list.addView(txt(if (s?.on == true) t("Membuka…", "Opening…") else t("Tidak bersambung", "Not connected"), 16, C.SOFT)); return }
         val e = (0 until a.length()).map { a.getJSONArray(it) }.map { longArrayOf(it.getLong(0), it.getLong(1)) }
+        // last night: 7 in the evening to 9 in the morning
+        val o = s.watch?.let { x -> (0 until x.length()).map { x.getJSONArray(it) }.map { longArrayOf(it.getLong(0), it.getLong(1)) } } ?: emptyList()
+        val c0 = java.util.Calendar.getInstance().apply { if (get(java.util.Calendar.HOUR_OF_DAY) < 19) add(java.util.Calendar.DAY_OF_MONTH, -1); set(java.util.Calendar.HOUR_OF_DAY, 19); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }
+        val n0 = c0.timeInMillis / 1000; val night = Night.of(e, o, n0, n0 + 14 * 3600)
+        if (night.watched > 600) list.addView(col().apply { background = box(C.CARD2, 18); setPadding(dp(16), dp(14), dp(16), dp(16))
+            addView(txt(if (System.currentTimeMillis() / 1000 < n0 + 14 * 3600) t("Malam ini", "Tonight") else t("Malam tadi", "Last night"), 18, C.CREAM, true))
+            fun line(ic: Int, a: String, b: String) = addView(row().apply { addView(icon(ic, C.LAMP), lp(dp(22), dp(22))); addView(txt(a, 15, C.SOFT), lp(0, WRAP, 1f, l = dp(12))); addView(txt(b, 16, C.CREAM, true)) }, lp(FILL, WRAP, t = dp(12)))
+            line(R.drawable.ic_moon, t("Senyap paling lama", "Longest quiet time"), long(night.quiet)); line(R.drawable.ic_ear, t("Menangis", "Crying"), if (night.cries == 0) t("Tiada", "None") else "${night.cries} " + t("kali", "times") + " · " + len(night.crying)); line(R.drawable.ic_video, t("Dipantau", "Watched"), long(night.watched))
+        }, lp(FILL, WRAP, b = dp(12)))
         if (e.isEmpty()) { list.addView(txt(t("Belum ada tangisan", "No crying yet"), 16, C.SOFT)); return }
         val day = SimpleDateFormat("yyyyMMdd", Locale.US); val hm = SimpleDateFormat("HH:mm", Locale.US); val today = day.format(Date())
         e.groupBy { day.format(Date(it[0] * 1000)) }.toSortedMap(reverseOrder()).forEach { (d, v) ->
@@ -179,7 +202,9 @@ class LogActivity : androidx.appcompat.app.AppCompatActivity() {
                 addView(txt("${v.size} " + t("kali", "times") + " · " + len(v.sumOf { it[1] }), 14, C.SOFT))
                 addView(DayStrip(context, v, date.time / 1000), lp(FILL, dp(14), t = dp(10)))
                 addView(row().apply { listOf("00", "06", "12", "18", "24").forEachIndexed { i, x -> addView(txt(x, 11, C.SOFT).apply { gravity = if (i == 0) android.view.Gravity.START else if (i == 4) android.view.Gravity.END else android.view.Gravity.CENTER }, lp(0, WRAP, if (i == 0 || i == 4) .5f else 1f)) } }, lp(FILL, WRAP, b = dp(6)))
-                v.reversed().take(12).forEach { addView(txt(hm.format(Date(it[0] * 1000)) + "   " + len(it[1]), 15, C.CREAM), lp(FILL, WRAP, t = dp(4))) }
+                v.reversed().take(12).forEach { x -> val clip = clips.filter { it.second in x[0] - 200..x[0] + x[1] }.maxByOrNull { it.second }?.first
+                    addView(row().apply { addView(txt(hm.format(Date(x[0] * 1000)) + "   " + len(x[1]), 15, C.CREAM), lp(0, WRAP, 1f))
+                        if (clip != null) { minimumHeight = dp(44); background = tapBox(C.CARD, 12); contentDescription = t("Main", "Play") + " " + hm.format(Date(x[0] * 1000)); addView(icon(R.drawable.ic_play, C.LAMP), lp(dp(24), dp(24))); setOnClickListener { startActivity(android.content.Intent(context, RecActivity::class.java).putExtra("play", clip)) } } }, lp(FILL, WRAP, t = dp(4))) }
             }, lp(FILL, WRAP, b = dp(12)))
         }
     }

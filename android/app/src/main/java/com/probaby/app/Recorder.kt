@@ -192,15 +192,17 @@ class RoomMic(private val out: (ShortArray, Int, Int, Int) -> Unit) {
 /* Small grey pictures for the movement check */
 class MotionTap(val m: MotionDetector) : VideoSink {
     @Volatile var on = false; private var last = 0L
+    /* how light the room is, 0-255 */
+    @Volatile var luma = 128f; private set
     override fun onFrame(f: VideoFrame) {
-        val now = SystemClock.elapsedRealtime(); if (!on || now - last < 400) return
+        val now = SystemClock.elapsedRealtime(); if (now - last < (if (on) 400 else 1000)) return
         last = now; val S = MotionDetector.S
         try {
             val s = f.buffer.cropAndScale(0, 0, f.buffer.width, f.buffer.height, S, S); val i = s.toI420(); s.release(); i ?: return
             val y = i.dataY; val st = i.strideY; val g = ByteArray(S * S)
             for (r in 0 until S) for (c in 0 until S) { val v = y.get(r * st + c)
                 when (f.rotation) { 90 -> g[c * S + (S - 1 - r)] = v; 180 -> g[(S - 1 - r) * S + (S - 1 - c)] = v; 270 -> g[(S - 1 - c) * S + r] = v; else -> g[r * S + c] = v } }
-            i.release(); m.feed(g)
+            i.release(); var sum = 0L; for (b in g) sum += b.toInt() and 255; luma = 0.6f * luma + 0.4f * (sum / g.size.toFloat()); if (on) m.feed(g)
         } catch (e: Exception) {}
     }
 }

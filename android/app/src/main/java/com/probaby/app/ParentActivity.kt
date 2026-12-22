@@ -30,6 +30,7 @@ class ParentActivity : AppCompatActivity() {
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
     private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private var full = false; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    val look = NightDrawer(); private var pip = false; private lateinit var pipBtn: View; private lateinit var zoomTx: TextView; private lateinit var page: LinearLayout
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -65,19 +66,27 @@ class ParentActivity : AppCompatActivity() {
         val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(backArrow { leave() }); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
-        view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
+        view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null, org.webrtc.EglBase.CONFIG_PLAIN, look); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
         stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
-        stage.contentDescription = t("Skrin penuh", "Full screen"); stage.setOnClickListener { if (ParentService.inst?.on == true && zoneBox == null) { val hide = !full; full = hide; for (i in 0 until r.childCount) r.getChildAt(i).let { if (it !== stage && it !== old) it.visibility = if (hide) View.GONE else View.VISIBLE } } }
+        stage.contentDescription = t("Skrin penuh", "Full screen"); page = r; stage.setOnClickListener { if (ParentService.inst?.on == true && zoneBox == null) whole(!full) }
         // tap = focus there, double tap = whole screen, hold = automatic again
         val touch = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: android.view.MotionEvent) = true
-            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { stage.performClick(); return true }
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { if (look.zoom > 1f) zoom(1f, 0.5f, 0.5f) else stage.performClick(); return true }
+            override fun onScroll(a: android.view.MotionEvent?, e: android.view.MotionEvent, dx: Float, dy: Float): Boolean { val v = view ?: return true; val z = look.zoom; if (z > 1f && v.width > 0) zoom(z, look.cx + dx / v.width / z, look.cy + dy / v.height / z); return true }
             override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { val v = view ?: return true; val p = ParentService.inst ?: return true
                 if (!p.on || !video || v.width == 0) return true
                 val x = (e.x - v.left) / v.width; val y = (e.y - v.top) / v.height
-                if (x in 0f..1f && y in 0f..1f) { p.focus(x, y); ring(e.x, e.y) }; return true }
-            override fun onLongPress(e: android.view.MotionEvent) { val p = ParentService.inst; if (p?.on == true && video) { p.autoFocus(); Toast.makeText(this@ParentActivity, t("Fokus auto", "Auto focus"), Toast.LENGTH_SHORT).show() } } })
-        stage.setOnTouchListener { _, e -> touch.onTouchEvent(e); true }
+                if (x in 0f..1f && y in 0f..1f) { val z = look.zoom; p.focus(look.cx + (x - 0.5f) / z, look.cy + (y - 0.5f) / z); ring(e.x, e.y) }; return true }
+            override fun onLongPress(e: android.view.MotionEvent) { if (pinching) return; val p = ParentService.inst; if (p?.on == true && video) { p.autoFocus(); Toast.makeText(this@ParentActivity, t("Fokus auto", "Auto focus"), Toast.LENGTH_SHORT).show() } } })
+        // two fingers = zoom; one finger moves the zoomed picture
+        val pinch = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(d: android.view.ScaleGestureDetector): Boolean { zoom(look.zoom * d.scaleFactor, look.cx, look.cy); return true } })
+        stage.setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) pinching = false; if (e.pointerCount > 1) pinching = true; pinch.onTouchEvent(e); touch.onTouchEvent(e); true }
+        pipBtn = icon(R.drawable.ic_pip, C.CREAM).apply { background = tapBox(0x99131A2B.toInt(), 12); setPadding(dp(10), dp(10), dp(10), dp(10)); contentDescription = t("Video terapung", "Floating video"); setOnClickListener { floating() } }
+        stage.addView(pipBtn, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
+        zoomTx = txt("", 14, C.CREAM, true).apply { background = box(0x99131A2B.toInt(), 12); setPadding(dp(10), dp(6), dp(10), dp(6)); visibility = View.GONE; setOnClickListener { zoom(1f, 0.5f, 0.5f) } }
+        stage.addView(zoomTx, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         cover = txt("", 16, C.SOFT).apply { gravity = Gravity.CENTER; background = box(C.CARD, 4); setPadding(dp(30), 0, dp(30), 0); setLineSpacing(dp(6).toFloat(), 1f) }
         stage.addView(cover, FrameLayout.LayoutParams(FILL, FILL))
         adder = col().apply { gravity = Gravity.CENTER; background = box(0xFF252B52.toInt(), 22); setPadding(dp(26), dp(10), dp(26), dp(10)); isClickable = true; visibility = View.GONE
@@ -113,6 +122,21 @@ class ParentActivity : AppCompatActivity() {
         f.addView(alarm, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
 
+    private var pinching = false
+    /* only the picture */
+    private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old) it.visibility = if (hide) View.GONE else View.VISIBLE } }
+    private fun zoom(z: Float, x: Float, y: Float) { val k = if (z < 1.06f) 1f else z.coerceAtMost(5f); val h = 0.5f / k; look.zoom = k; look.cx = x.coerceIn(h, 1 - h); look.cy = y.coerceIn(h, 1 - h)
+        zoomTx.text = "%.1f×".format(java.util.Locale.US, k); zoomTx.visibility = if (k > 1f && !pip) View.VISIBLE else View.GONE }
+    /* the video in a small window above other apps; no extra permission is needed */
+    private val canFloat get() = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    private fun floating() { val v = view ?: return; val s = ParentService.inst; if (s?.on != true || !video || v.width == 0) { ready {}; return }
+        close(); videoAt = android.os.SystemClock.elapsedRealtime()
+        val ok = try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(v.width, v.height)).build()) } catch (e: Exception) { false }
+        if (!ok) Toast.makeText(this, t("Benarkan Picture-in-picture dalam Tetapan", "Allow Picture-in-picture in Settings"), Toast.LENGTH_LONG).show() }
+    override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (!built) return
+        pip = on; if (on) close(); whole(on); page.setPadding(dp(if (on) 0 else 18), dp(if (on) 0 else 14), dp(if (on) 0 else 18), dp(if (on) 0 else 16))
+        (stage.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (on) 0 else 12); stage.requestLayout(); zoom(look.zoom, look.cx, look.cy); refresh() }
+
     /* ---- sheets from the bottom ---- */
     private fun close() { finder?.stop(); finder = null; sheet?.let { root.removeView(it) }; sheet = null }
     private fun open(title: String, fill: LinearLayout.() -> Unit) {
@@ -147,6 +171,9 @@ class ParentActivity : AppCompatActivity() {
                     addView(col().apply { addView(txt(k.name, 17, C.CREAM, true)); val s = txt("", 14, C.SOFT); rows[id] = s; addView(s) }, lp(0, WRAP, 1f))
                     addView(icon(R.drawable.ic_more, C.SOFT).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = t("Ubah", "Edit") + " " + k.name; setOnClickListener { editCam(k) } }, lp(dp(48), dp(48))) }, lp(FILL, WRAP, b = dp(6))) }
             if (cams.isEmpty()) addView(txt(t("Belum ada kamera", "No camera yet"), 16, C.SOFT), lp(FILL, WRAP, b = dp(6)))
+            if (cams.size > 1 && ParentService.inst != null) {
+                item(t("Pantau semua", "Watch all"), if (prefs.together) t("Hidup", "On") else t("Tutup", "Off")) { ParentService.inst?.together(!prefs.together); camSheet() }
+                addView(big(t("Tengok semua", "See all"), C.CARD2, C.CREAM) { close(); startActivity(Intent(context, AllActivity::class.java)) }, lp(FILL, WRAP, t = dp(8))) }
             addView(big(t("+ Tambah kamera", "+ Add camera"), C.LAMP, C.NIGHT) { close(); scanNow() }, lp(FILL, WRAP, t = dp(8)))
             if (ParentService.inst != null) addView(big(t("Putuskan", "Disconnect"), C.CARD2, C.CREAM) { close(); stopAsk() }, lp(FILL, WRAP, t = dp(8)))
         }
@@ -171,6 +198,8 @@ class ParentActivity : AppCompatActivity() {
 
     private fun sleepSheet() { val s = ParentService.inst; val now = if (s?.on == true) s.sound else 0
         open(t("Bunyi tidur", "Sleep sound")) {
+            item(t("Pujuk auto", "Auto soothe"), if (s?.on == true && s.soothe) t("Hidup", "On") else t("Tutup", "Off")) { ready { p ->
+                if (p.soothe) { p.soothe(false); sleepSheet() } else ask(t("Bayi menangis: lagu main dulu. Masih menangis lepas 1 minit, alarm berbunyi.", "Baby cries: a song plays first. Still crying after 1 minute, the alarm rings."), t("Hidupkan", "Turn on")) { p.soothe(true); sleepSheet() } } }
             for (k in 1..4) item(SoundPlayer.name(k), if (now == k) t("Main", "Playing") else "") { ready { it.sleep(if (now == k) 0 else k); sleepSheet() } }
             item(t("Lagu saya", "My songs"), if (now == 5) (s?.song ?: "").substringBeforeLast('.').take(18) else "+") { close(); startActivity(Intent(context, SongsActivity::class.java)) }
             if (now == 5) item(t("Tutup lagu", "Stop song"), "") { ready { it.sleep(0); sleepSheet() } }
@@ -191,7 +220,7 @@ class ParentActivity : AppCompatActivity() {
             if (!Notes.hidden(context)) item(t("Sembunyi notification", "Hide notification"), "") { close(); Toast.makeText(context, t("Tutup suis · alarm tetap keluar", "Switch it off · alarms still show"), Toast.LENGTH_LONG).show(); try { startActivity(Notes.hidePage(context)) } catch (e: Exception) {} }
             item(t("Kawasan katil", "Bed area"), if (s?.zone.isNullOrEmpty()) t("Semua", "All") else t("Dipilih", "Chosen")) { need { close(); pickZone() } }
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
-            item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
+            item(t("Laporan", "Report"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
             item("Data", st(prefs.data)) {
                 if (prefs.data) { if (s != null) s.data(false) else prefs.data = false; moreSheet() }
                 else if (!Pro.ok(context)) { close(); startActivity(Intent(context, ProActivity::class.java)) }
@@ -205,7 +234,7 @@ class ParentActivity : AppCompatActivity() {
     private fun pickZone() {
         if (!built || zoneBox != null) return
         video = true; videoAt = android.os.SystemClock.elapsedRealtime(); val pic = view ?: return
-        val z = ZoneView(this, pic); ParentService.inst?.zone?.split(",")?.mapNotNull { it.toFloatOrNull() }?.let { if (it.size == 4) z.z = it.toFloatArray() }
+        zoom(1f, 0.5f, 0.5f); val z = ZoneView(this, pic); ParentService.inst?.zone?.split(",")?.mapNotNull { it.toFloatOrNull() }?.let { if (it.size == 4) z.z = it.toFloatArray() }
         val box = FrameLayout(this); box.addView(z, FrameLayout.LayoutParams(FILL, FILL))
         box.addView(txt(t("Seret kotak pada katil", "Drag a box over the bed"), 15, C.CREAM, true).apply { background = box(C.CARD, 12); setPadding(dp(14), dp(8), dp(14), dp(8)) }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
         fun done(v: String) { ParentService.inst?.area(v); stage.removeView(box); zoneBox = null }
@@ -222,7 +251,7 @@ class ParentActivity : AppCompatActivity() {
         if (!built) return
         plan.text = if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else "★ Plan"
         val cams = if (empty) prefs.cams() else emptyList(); cam.visibility = if (empty && cams.isEmpty()) View.GONE else View.VISIBLE
-        cam.text = (if (empty) t("Pilih kamera", "Choose camera") else camName) + "  ▾"
+        cam.text = (if (empty) t("Pilih kamera", "Choose camera") else camName + (ParentService.inst?.sides?.size?.let { if (it > 0) " +$it" else "" } ?: "")) + "  ▾"
         adder.visibility = if (empty) View.VISIBLE else View.GONE
         if (empty) { status.text = t("Belum ada kamera", "No camera yet"); status.setTextColor(C.LAMP); bVideo.set(false); bSound.set(false); view?.visibility = View.INVISIBLE; return }
         val s = ParentService.inst
@@ -233,10 +262,12 @@ class ParentActivity : AppCompatActivity() {
         if (s.on && s.isFar != wasFar) { wasFar = s.isFar; video = !wasFar }
         bTalk.set(s.talking, if (s.locked) t("Tamat", "End") else t("Cakap", "Talk")); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
         // on data the video closes by itself after 2 minutes
-        if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > 120_000) video = false
+        if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > (if (pip) 900_000 else 120_000)) video = false
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
         status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else t("Menyambung…", "Connecting…")
+        if (s.soothing) status.text = t("Menangis · pujuk…", "Crying · soothing…")
+        val dim = ((75 - s.luma) / 45f).coerceIn(0f, 1f); look.lift += ((if (s.on) dim else 0f) - look.lift) * 0.25f      // a dark room is shown brighter
         if (s.speaking) status.text = t("Bercakap…", "Talking…")
         status.setTextColor(if (s.on && !prefs.quiet) C.MINT else C.LAMP)
         bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") + (if (s.heat > 0) "  ${s.heat}°C" else "") else ""
@@ -246,7 +277,7 @@ class ParentActivity : AppCompatActivity() {
         if (differs) old.text = if (s.babyVersion < mine) t("Kemas kini telefon bayi", "Update the baby phone") else t("Kemas kini telefon ini", "Update this phone")
         val now = android.os.SystemClock.elapsedRealtime(); if (s.video.frames != seen) { seen = s.video.frames; seenAt = now }
         val live = s.on && video && now - seenAt < 4000
-        cover.visibility = if (live) View.GONE else View.VISIBLE
+        cover.visibility = if (live) View.GONE else View.VISIBLE; pipBtn.visibility = if (live && !pip && zoneBox == null && canFloat) View.VISIBLE else View.GONE
         cover.text = when {
             s.on && !video -> if (prefs.quiet) t("Video tutup\nAlarm tutup", "Video off\nAlarm off") else t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")

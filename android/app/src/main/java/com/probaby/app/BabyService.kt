@@ -155,6 +155,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "soothe" -> { prefs.soothe = j.optBoolean("on"); soothe.reset(); if (singing) { singing = false; sound.play(0, 0); cry.setOwnSound(false) } }
             "list", "get", "thumb", "del", "keep" -> filer.execute { try { clips.answer(j)?.let { l.send(it) } } catch (e: Exception) {} }   // recordings over mobile data
             "focus" -> Light.focus(capturer, fps, level > 0, if (j.has("x")) floatArrayOf(j.optDouble("x").toFloat().coerceIn(0f, 1f), j.optDouble("y").toFloat().coerceIn(0f, 1f)) else null)
             "off" -> halt(l)      // a parent phone switches this camera off
@@ -166,8 +167,8 @@ class BabyService : Service() {
             "talk" -> { // nothing goes back while the parent speaks: no echo
                 if (j.optBoolean("on")) { howl.reset(); aTrack.setEnabled(false) }
                 talkEnd = SystemClock.elapsedRealtime() + if (j.optBoolean("on")) 60_000 else 800; if (j.optBoolean("on")) SoundPlayer.audible(this) }
-            "sound" -> { val f = songs.file(j.optString("n")); val k = j.optInt("k").let { if (it == 5 && f == null) 0 else it.coerceIn(0, 5) }; cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); if (k == 5) sound.play(f!!, j.optInt("m")) else sound.play(k, j.optInt("m")) }
-            "log" -> l.send(JSONObject().put("t", "log").put("a", log.json()))
+            "sound" -> { singing = false; val f = songs.file(j.optString("n")); val k = j.optInt("k").let { if (it == 5 && f == null) 0 else it.coerceIn(0, 5) }; cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); if (k == 5) sound.play(f!!, j.optInt("m")) else sound.play(k, j.optInt("m")) }
+            "log" -> l.send(JSONObject().put("t", "log").put("a", log.json()).put("w", log.watched()))
             "zone" -> { prefs.zone = j.optString("z"); applyZone() }
             "sens" -> cry.setSensitivity(j.optInt("v", 1))
         }
@@ -203,16 +204,23 @@ class BabyService : Service() {
     /* alive message + loudness + battery, 3 times a second */
     private val tick = object : Runnable { override fun run() {
         if (inst !== this@BabyService) return
-        val crying = cry.isCrying(); log.tick(crying); if (crying) { lastCry = SystemClock.elapsedRealtime() }
+        val heard = cry.isCrying(); val nowMs = SystemClock.elapsedRealtime()
+        if (prefs.soothe) when (soothe.step(nowMs, heard, sound.kind != 0 && !singing)) {
+            Soothe.SONG -> { singing = true; cry.setOwnSound(true); sound.vol = 1; sound.play(4, 10) }
+            Soothe.HUSH -> { if (singing) sound.play(0, 0); singing = false; cry.setOwnSound(false); cry.reset() }
+        }
+        val crying = heard || (prefs.soothe && soothe.soothing()); val tell = if (prefs.soothe) soothe.alarm(heard) else heard
+        if (capturing && beat % 6 == 0) { val d = if (Light.dark) motionTap.luma < 95 else motionTap.luma < 40; if (d != Light.dark) Light.dark(d, capturer, fps, level > 0) }
+        log.alive(); log.tick(crying); if (crying) { lastCry = SystemClock.elapsedRealtime() }
         if (prefs.cool && prefs.rec in 1..2) camera()
         if (!talking && !aTrack.enabled()) aTrack.setEnabled(true)
         if (voiceVol < 1.0 && SystemClock.elapsedRealtime() - howlAt > 3000) { voiceVol = minOf(1.0, voiceVol * 1.15); vol() }
         if (light && SystemClock.elapsedRealtime() > lightEnd) light(false)
-        if (prefs.rec > 0) { recorder.tick(prefs.rec, prefs.recGb * 1_000_000_000L, cry.isCrying(), motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
+        if (prefs.rec > 0) { recorder.tick(prefs.rec, prefs.recGb * 1_000_000_000L, crying, motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)
@@ -240,10 +248,11 @@ class BabyService : Service() {
     private fun stopCam() { try { capturer?.stopCapture() } catch (e: Exception) {}; try { capturer?.dispose() } catch (e: Exception) {}; try { helper?.dispose() } catch (e: Exception) {}; capturer = null; helper = null }
     private fun restartCam() { if (capturing) { stopCam(); startCam() }; relight() }
     /* opening or closing the camera switches the light off, so switch it on again */
+    private val soothe = Soothe(); private var singing = false
     private val filer = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val fps get() = if (prefs.cool) 10 else if (level > 0 && !warm && clients.values.any { it.video }) 30 else 15
     private fun cool(v: Boolean) { prefs.cool = v; recorder.small = v; motion.reset(); restartCam(); tune(); recording() }
-    private fun relight() { if (!light && Light.at != null) main.postDelayed({ Light.focus(capturer, fps, level > 0, Light.at) }, 1500); if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, fps, true, level > 0) }, d) }
+    private fun relight() { if (!light && (Light.at != null || Light.dark)) main.postDelayed({ Light.focus(capturer, fps, level > 0, Light.at) }, 1500); if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, fps, true, level > 0) }, d) }
     private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, fps, light, level > 0) }
     fun flip() { Light.at = null; prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
 

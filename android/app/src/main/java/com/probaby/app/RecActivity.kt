@@ -277,7 +277,10 @@ class RecActivity : AppCompatActivity() {
         add(R.drawable.ic_moon, t("Tutup", "Close")) { shut() }
         p.addView(b, lp(FILL, WRAP, t = dp(12))); root.addView(p, FrameLayout.LayoutParams(FILL, FILL)); player = p; draw()
     }
-    companion object { @Volatile var played: String? = null }   // the last recording that really started playing (for the test)
+    companion object { @Volatile var played: String? = null
+        /* recordings of the current camera as last seen: name and start (seconds) */
+        fun known(c: android.content.Context): List<kotlin.Pair<String, Long>> = try { val a = JSONObject(File(c.filesDir, "list-" + Integer.toHexString((Prefs(c).pair?.id ?: "").hashCode()) + ".json").readText()).getJSONArray("a"); val f = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+            (0 until a.length()).map { a.getJSONObject(it).optString("n") }.filter { Clips.ok(it) }.map { it to (f.parse(it.take(15))?.time ?: 0) / 1000 } } catch (e: Exception) { emptyList() } }   // the last recording that really started playing (for the test)
     private fun shut(next: Boolean = false) {
         waitTx = null; reader?.stop(); reader = null; ctl?.let { try { it.hide() } catch (e: Exception) {} }; ctl = null
         val m = mp; mp = null; if (m != null) Thread({ try { m.release() } catch (e: Exception) {} }, "pb-play").start()
@@ -288,6 +291,8 @@ class RecActivity : AppCompatActivity() {
     private val poll = object : Runnable { override fun run() { if (!visible) return
         ParentService.inst?.let { it.onFile = { j -> if (link == null) msg(null, j) } }
         part?.let { if (Chunks.now() - it.lastAt() > 25_000) lost(t("Talian putus", "Connection lost")) else it.pump(Chunks.now()) }
+        // opened from the report: play that one as soon as there is a line
+        intent.getStringExtra("play")?.let { w -> val g = clips?.firstOrNull { base(it.first) == base(w) }?.first; if (g != null && (link != null || far || whole(g).exists() || whole("$g#").exists())) { intent.removeExtra("play"); fetch(g) } else if (fresh) intent.removeExtra("play") }
         draw(); dial(); link?.send(JSONObject().put("t", "ping"))
         if (getting == null) { if (++n % (if (link != null) 5 else 20) == 0 || !fresh) tell(JSONObject().put("t", "list")); nextThumb() }   // on data: ask less often
         root.postDelayed(this, 1500) } }

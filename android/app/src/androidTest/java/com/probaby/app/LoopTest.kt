@@ -1,5 +1,6 @@
 package com.probaby.app
 
+import android.os.Looper
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -17,6 +18,7 @@ class LoopTest {
     private val c: Context = ins.targetContext
     private fun shot(n: String) { Thread.sleep(700); val b = ins.uiAutomation.takeScreenshot() ?: return; File(c.getExternalFilesDir(null), "$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) } }
     private fun until(what: String, sec: Int, f: () -> Boolean) { val end = System.currentTimeMillis() + sec * 1000; while (System.currentTimeMillis() < end) { if (f()) return; Thread.sleep(200) }; shot("fail"); fail("timeout: $what") }
+    private fun act(): ParentActivity? { var a: ParentActivity? = null; val f = { a = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().let { m -> androidx.test.runner.lifecycle.Stage.values().flatMap { m.getActivitiesInStage(it) } }.filterIsInstance<ParentActivity>().firstOrNull { !it.isDestroyed } }; if (Looper.myLooper() == Looper.getMainLooper()) f() else ins.runOnMainSync(f); return a }
     private fun ui(f: () -> Unit) = ins.runOnMainSync(f)
     private fun go(a: Class<*>) = c.startActivity(Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     private fun sh(s: String) = ins.uiAutomation.executeShellCommand(s).close()
@@ -143,6 +145,18 @@ class LoopTest {
         val foc0 = Light.focused; sh("input tap 540 1000"); Thread.sleep(700); shot("13d-focus"); until("focus on the baby phone", 6) { Light.focused > foc0 && Light.at != null }; android.util.Log.i("pb", "focus " + Light.at!!.joinToString()); assertTrue(Light.at!!.all { it in 0.2f..0.8f })
         ui { ParentService.inst!!.autoFocus() }; until("auto focus", 5) { Light.at == null }
         assertEquals(0.5f, Light.spot(0.5f, 0.5f, 90, 4f / 3, 16f / 9).first, 0.001f); Light.spot(0f, 0f, 90, 4f / 3, 16f / 9).let { assertEquals(0f, it.first, 0.001f); assertEquals(0.875f, it.second, 0.001f) }
+        // a dark room is lifted, zoom, floating window
+        ui { act()!!.look.lift = 1f; act()!!.look.zoom = 2f; act()!!.look.cx = 0.6f }; Thread.sleep(250); shot("13e-zoom"); ui { act()!!.look.zoom = 1f; act()!!.look.cx = 0.5f }
+        tap("Video terapung"); until("floating", 8) { act()?.isInPictureInPictureMode == true }; Thread.sleep(2500); shot("13f-pip"); val fp = ParentService.inst!!.video.frames; until("floating video moves", 8) { ParentService.inst!!.video.frames > fp + 10 }
+        go(ParentActivity::class.java); until("whole again", 8) { act()?.isInPictureInPictureMode == false }; Thread.sleep(1500); shot("13g-back")
+        // soothing: a cry starts the song and does not ring yet
+        ui { ParentService.inst!!.ok(); ParentService.inst!!.soothe(true) }; Thread.sleep(800); ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        until("soothing", 5) { ParentService.inst!!.soothing && BabyService.inst!!.sound.kind == 4 }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("13h-soothe"); ui { ParentService.inst!!.soothe(false) }; until("song off", 5) { BabyService.inst!!.sound.kind == 0 }; ui { ParentService.inst!!.ok() }
+        // two baby cameras at once (here both are the same phone): pictures, alarm with the name, and off again
+        val mainPair = Prefs(c).pair!!; Prefs(c).apply { pair = mainPair.copy(id = "zzzzzzzz"); name("zzzzzzzz", "Bilik dua", true); pair = mainPair }
+        go(AllActivity::class.java); until("second camera", 30) { ParentService.inst!!.sides.firstOrNull()?.let { it.on && it.video.frames > 20 } == true && ParentService.inst!!.video.frames > 20 }; Thread.sleep(1500); shot("13i-all")
+        assertNull(ParentService.inst!!.alarm); ui { ParentService.inst!!.ring(ParentService.Alarm.CRY, "Bilik dua") }; Thread.sleep(1500); shot("13j-allalarm"); ui { ParentService.inst!!.ok() }
+        ui { ParentService.inst!!.together(false) }; until("one parent again", 15) { BabyService.inst!!.parents == 1 }; Prefs(c).forget("zzzzzzzz"); assertEquals(mainPair.id, Prefs(c).pair!!.id); go(ParentActivity::class.java); Thread.sleep(1500)
         // picture quality really arrives, and the whole-screen view
         ui { ParentService.inst!!.hd(1) }; until("HD arrives", 40) { ParentService.inst!!.video.size >= 720 * 1280 }; ui { ParentService.inst!!.hd(0) }; until("saver arrives", 30) { ParentService.inst!!.video.size in 1..(480 * 640) }; ui { ParentService.inst!!.hd(1) }; until("HD again", 40) { ParentService.inst!!.video.size >= 720 * 1280 }
         tap("Skrin penuh"); Thread.sleep(1500); shot("13c-full"); tap("Skrin penuh"); Thread.sleep(800)

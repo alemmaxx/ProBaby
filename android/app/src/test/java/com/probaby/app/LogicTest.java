@@ -150,4 +150,24 @@ public class LogicTest {
         short[] c = voice(14, 420, 0.06, 1, 0.5, 0); for (int i = 0; i < c.length; i++) c[i] += hum[i];
         double cry = db(fx(c, true), 7, 14); if (cry < -30) throw new AssertionError("cry " + cry);
     }
+
+    @Test public void sootheThenRing() {
+        // still crying when the song pauses: rings after 45-60 s and not before
+        Soothe q = new Soothe(); long rang = -1; int songs = 0, hush = 0;
+        for (long n = 0; n < 90_000; n += 350) { boolean c = n > 5000; int a = q.step(n, c, false); if (a == Soothe.SONG) songs++; if (a == Soothe.HUSH) hush++; if (q.alarm(c) && rang < 0) rang = n; }
+        assertTrue(rang > 49_000 && rang < 66_000); assertEquals(2, songs); assertEquals(1, hush);
+        // the song helped: no alarm; a new cry soon after rings at once; much later it sings again
+        q = new Soothe(); boolean any = false; for (long n = 0; n < 100_000; n += 350) { boolean c = n > 5000 && n < 20_000; q.step(n, c, false); any |= q.alarm(c); } assertFalse(any); assertFalse(q.soothing());
+        q.step(120_000, true, false); assertTrue(q.alarm(true)); for (long n = 120_350; n < 200_000; n += 350) q.step(n, false, false);
+        assertEquals(Soothe.SONG, q.step(600_000, true, false)); assertFalse(q.alarm(true));
+        // the parent's own sleep sound is playing: rings as always
+        q = new Soothe(); q.step(0, true, true); assertTrue(q.alarm(true));
+    }
+
+    @Test public void nightReport() {
+        java.util.List<long[]> cry = java.util.Arrays.asList(new long[]{5000, 300}, new long[]{20000, 600}, new long[]{90000, 60}), on = java.util.Arrays.asList(new long[]{1000, 10000}, new long[]{15000, 30000});
+        Night n = Night.of(cry, on, 2000, 40000);
+        assertEquals(2, n.cries); assertEquals(900, n.crying); assertEquals(9000 + 25000, n.watched); assertEquals(40000 - 20600, n.quiet);
+        n = Night.of(cry, new java.util.ArrayList<>(), 0, 40000); assertEquals(0, n.watched); assertEquals(0, n.quiet);
+    }
 }

@@ -32,14 +32,14 @@ class ParentService : Service() {
     private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
-    var hd = 1; private set; var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set
-    var song = ""; private set
+    var hd = 1; private set; var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set; var watch: org.json.JSONArray? = null; private set
+    var song = ""; private set; var soothe = false; private set; var soothing = false; private set; var luma = 128; private set
     private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
     var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set; private var named: Line? = null
     @Volatile private var nextFar = 0L; private var farFails = 0
     val video = Tap(); private var audio: AudioTrack? = null
     var alarm: Alarm? = null; private set
-    private val quietUntil = HashMap<Alarm, Long>()
+    private val quietUntil = HashMap<String, Long>(); private var who = ""
     private var player: MediaPlayer? = null
     var watching = false; set(v) { field = v; tell(JSONObject().put("t", "video").put("on", v)) }
     var onChange: (() -> Unit)? = null
@@ -53,7 +53,7 @@ class ParentService : Service() {
         awake = Awake(this); Rtc.init(this); inst = this
         hold = Net.Hold(this) { retry() }
         Thread({ loop() }, "pb-parent").apply { isDaemon = true; start() }
-        main.post(tick)
+        main.post(tick); if (prefs.together) together(true)
     }
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         if (i == null) wasOn = true          // Android restarted us in the night: a failed connection must ring
@@ -130,13 +130,13 @@ class ParentService : Service() {
     private var seenLost = false
     override fun onTaskRemoved(i: Intent?) { if (!on && alarm == null && (!wasOn || seenLost)) stopSelf() }
     val busy get() = on || wasOn || alarm != null
-    fun halt() { tell(JSONObject().put("t", "bye")); main.postDelayed({ stopSelf() }, 500) }
+    fun halt() { sides.forEach { it.close(true) }; sides = emptyList(); tell(JSONObject().put("t", "bye")); main.postDelayed({ stopSelf() }, 500) }
     /* disconnect and switch the baby phone's camera off too */
     private var leaving = false
-    fun babyOff() { leaving = true; tell(JSONObject().put("t", "off")); main.postDelayed({ stopSelf() }, 700) }
+    fun babyOff() { leaving = true; sides.forEach { it.close(true) }; sides = emptyList(); tell(JSONObject().put("t", "off")); main.postDelayed({ stopSelf() }, 700) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
-    private fun live() { after = null; on = true; wasOn = true; if (alarm == Alarm.LOST || alarm == Alarm.STOPPED) ok(); seenLost = false; quietUntil.remove(Alarm.LOST); status() }
+    private fun live() { after = null; on = true; wasOn = true; if (who.isEmpty() && (alarm == Alarm.LOST || alarm == Alarm.STOPPED)) ok(); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
@@ -147,11 +147,11 @@ class ParentService : Service() {
     private fun msg(l: Line, j: JSONObject) {
         if (leaving || link !== l || peer?.take(j) == true) return
         if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
-        if (j.optString("t") == "log") { log = j.optJSONArray("a"); return }
+        if (j.optString("t") == "log") { log = j.optJSONArray("a"); watch = j.optJSONArray("w"); return }
         if (j.optString("t") in FILE) { onFile?.invoke(j); return }
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
-        level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
+        soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
@@ -162,7 +162,7 @@ class ParentService : Service() {
     private var beats = 0
     private val tick = object : Runnable { override fun run() {
         if (!run) return
-        if (++beats % 2 == 0) tell(JSONObject().put("t", "ping"))
+        if (++beats % 2 == 0) { tell(JSONObject().put("t", "ping")); sides.forEach { it.beat() } }
         if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService) && Net.wifiIp() == null) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
         if (speaking && ++keep % 20 == 0) tell(JSONObject().put("t", "talk").put("on", true))   // long talks: the baby phone gives up after 60 s of silence
@@ -174,6 +174,7 @@ class ParentService : Service() {
     /* recordings over mobile data travel on the same line */
     var onFile: ((JSONObject) -> Unit)? = null; private val FILE = setOf("list", "chunk", "thumb", "gone")
     fun file(j: JSONObject) = tell(j)
+    fun soothe(v: Boolean) { soothe = v; tell(JSONObject().put("t", "soothe").put("on", v)) }
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun focus(x: Float, y: Float) = tell(JSONObject().put("t", "focus").put("x", x.toDouble()).put("y", y.toDouble()))
     fun autoFocus() = tell(JSONObject().put("t", "focus"))
@@ -214,15 +215,27 @@ class ParentService : Service() {
     private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !speaking) (if (locked) 0.6 else 1.0) else 0.0) } catch (e: Exception) {} }
 
     /* ---- alarm ---- */
+    /* more baby phones next to the main one */
+    var sides: List<Side> = emptyList(); private set
+    val mainName get() = prefs.pair?.let { p -> prefs.cams().firstOrNull { it.pair.id == p.id }?.name } ?: ""
+    fun together(v: Boolean) {
+        prefs.together = v; val me = prefs.pair?.id
+        if (!v) { sides.forEach { it.close(true) }; sides = emptyList() }
+        else if (sides.isEmpty()) sides = prefs.cams().filter { it.pair.id != me }.take(3).map { Side(this, prefs, it.pair) }
+        onChange?.invoke()
+    }
+    fun sideBack(x: Side) { quietUntil.remove(Alarm.LOST.name + x.name); if (alarm == Alarm.LOST && who == x.name) ok() }
+
     private var after: Alarm? = null
-    fun ring(a: Alarm) {
+    /* from: the name of another baby phone, empty for the main one */
+    fun ring(a: Alarm, from: String = "") {
         val now = SystemClock.elapsedRealtime()
         val cur = alarm
-        if (cur == a || now < (quietUntil[a] ?: 0L)) return
-        if (cur != null && a.ordinal > cur.ordinal && a == Alarm.STOPPED) after = a   // told only once, so keep it for after OK
+        if (cur == a || now < (quietUntil[a.name + from] ?: 0L)) return
+        if (cur != null && a.ordinal > cur.ordinal && a == Alarm.STOPPED && from.isEmpty()) after = a   // told only once, so keep it for after OK
         if (cur != null && a.ordinal > cur.ordinal) return      // the more serious one stays
         if (talking) talk(false)
-        alarm = a; applySound(); Notes.show(this, Notes.ALERT, Notes.alert(this, alarmText(a)))
+        alarm = a; who = from; applySound(); Notes.show(this, Notes.ALERT, Notes.alert(this, alarmText(a)))
         if (player == null) {
             val am = getSystemService(AudioManager::class.java); val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
             try { if (am.getStreamVolume(AudioManager.STREAM_ALARM) < max * 0.6) am.setStreamVolume(AudioManager.STREAM_ALARM, (max * 0.7).toInt(), 0) } catch (e: Exception) {}
@@ -239,15 +252,16 @@ class ParentService : Service() {
     }
     fun ok() {
         val a = alarm ?: return
-        if (a == Alarm.LOST) seenLost = true
-        quietUntil[a] = SystemClock.elapsedRealtime() + when (a) { Alarm.CRY -> CRY_AGAIN_MS; Alarm.LOST, Alarm.MIC -> AGAIN_MS; Alarm.TEST, Alarm.STOPPED -> 0; else -> 1_800_000L }
-        alarm = null; applySound(); Notes.hide(this, Notes.ALERT)
+        if (a == Alarm.LOST && who.isEmpty()) seenLost = true
+        quietUntil[a.name + who] = SystemClock.elapsedRealtime() + when (a) { Alarm.CRY -> CRY_AGAIN_MS; Alarm.LOST, Alarm.MIC -> AGAIN_MS; Alarm.TEST, Alarm.STOPPED -> 0; else -> 1_800_000L }
+        alarm = null; who = ""; applySound(); Notes.hide(this, Notes.ALERT)
         try { player?.stop() } catch (e: Exception) {}; player?.release(); player = null
         try { @Suppress("DEPRECATION") getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) {}
         onChange?.invoke()
         after?.let { after = null; ring(it) }
     }
-    fun alarmText(a: Alarm) = when (a) {
+    fun alarmText(a: Alarm) = what(a) + (if (sides.isEmpty() || a == Alarm.TEST || a == Alarm.MY_BATTERY) "" else "\n" + who.ifEmpty { mainName })
+    private fun what(a: Alarm) = when (a) {
         Alarm.CRY -> t("Bayi menangis", "Baby is crying"); Alarm.LOST -> t("Sambungan terputus", "Connection lost")
         Alarm.STOPPED -> t("Telefon bayi ditutup", "Baby phone was stopped")
         Alarm.MIC -> t("Mikrofon bayi rosak?", "Baby mic problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
@@ -258,7 +272,7 @@ class ParentService : Service() {
 
     override fun onDestroy() {
         run = false; inst = null; after = null; main.removeCallbacksAndMessages(null); ok()
-        link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
+        sides.forEach { it.close(false) }; link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
         onChange?.invoke(); super.onDestroy()
     }
 }
