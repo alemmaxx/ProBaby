@@ -84,3 +84,10 @@ fun qrImage(s: String, size: Int): Bitmap {
 }
 fun Activity.ask(title: String, yes: String, on: () -> Unit) = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
     .setTitle(title).setPositiveButton(yes) { _, _ -> on() }.setNegativeButton(t("Batal", "Cancel"), null).show()
+
+/* Android would otherwise put the app to sleep during the night, or when it is closed */
+@android.annotation.SuppressLint("BatteryLife")
+fun Activity.stayAwake() {
+    if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+    try { startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) {}
+}

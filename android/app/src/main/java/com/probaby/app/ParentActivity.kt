@@ -31,7 +31,7 @@ class ParentActivity : AppCompatActivity() {
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn; private lateinit var bSens: IconBtn
     private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bData: IconBtn; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
-    private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { power() }
+    private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val scan = registerForActivityResult(ScanContract()) { r ->
         val s = r.contents ?: return@registerForActivityResult
         val p = Pair.parse(s)
@@ -57,18 +57,11 @@ class ParentActivity : AppCompatActivity() {
 
     private fun begin(fresh: Boolean) {
         if (fresh) { stopService(Intent(this, ParentService::class.java)); ParentService.inst = null }
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != 0) note.launch(Manifest.permission.POST_NOTIFICATIONS) else power()
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != 0) note.launch(Manifest.permission.POST_NOTIFICATIONS) else stayAwake()
         if (ParentService.inst == null) window.decorView.post { ContextCompat.startForegroundService(this, Intent(this, ParentService::class.java)) }
         if (!built) build()
         built = true
     }
-    /* Android would otherwise put the app to sleep during the night */
-    @SuppressLint("BatteryLife")
-    private fun power() {
-        if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
-        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (e: Exception) {}
-    }
-
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(14), dp(18), dp(16)) }
         val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)

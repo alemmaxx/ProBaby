@@ -10,6 +10,22 @@ adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 timeout 600 adb shell am instrument -w com.probaby.app.test/androidx.test.runner.AndroidJUnitRunner | tee shots/result.txt
 adb pull /sdcard/Android/data/com.probaby.app/files/. shots/
+# the baby phone must go on after the app is swiped away
+P=com.probaby.app
+swipe() {
+  adb root; sleep 3; adb wait-for-device
+  adb shell am force-stop $P; for x in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$x; done
+  D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r')
+  adb shell "rm -f $D/files/clips/*; echo '<map><int name=\"rec\" value=\"3\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
+  adb shell am start -W -n $P/.BabyActivity; sleep 12
+  A=$(adb shell pidof $P); adb shell input keyevent HOME; sleep 2
+  T=$(adb shell am stack list | grep -oE "taskId=[0-9]+: $P" | grep -oE "[0-9]+" | head -1); echo "task $T pid $A"
+  adb shell am stack remove $T; sleep 25
+  echo "left in recents: $(adb shell am stack list | grep -c "$P/")"
+  B=$(adb shell pidof $P); S1=$(adb shell "cat $D/files/clips/*.part | wc -c" | tr -d '\r'); sleep 8; S2=$(adb shell "cat $D/files/clips/*.part | wc -c" | tr -d '\r')
+  echo "pid after $B, recording $S1 -> $S2 bytes, listening: $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
+  [ -n "$B" ] && [ "$A" = "$B" ] && [ "$S2" -gt "$S1" ] && echo "SWIPE OK"
+}
+swipe 2>&1 | tee shots/swipe.txt
 adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt
-grep -q "^OK (" shots/result.txt
-
+grep -q "^OK (" shots/result.txt && grep -q "SWIPE OK" shots/swipe.txt

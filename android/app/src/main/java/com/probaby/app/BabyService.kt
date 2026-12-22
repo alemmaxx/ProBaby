@@ -42,11 +42,12 @@ class BabyService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
     override fun onCreate() {
         super.onCreate()
-        prefs = Prefs(this); Lang.en = prefs.en; Notes.channels(this)
+        prefs = Prefs(this); Lang.en = prefs.en; Notes.channels(this); Notes.hide(this, Notes.AGAIN)
         val n = Notes.running(this, BabyActivity::class.java, t("Telefon bayi aktif", "Baby phone is on"))
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(Notes.ON, n)
-        } catch (e: Exception) { stopSelf() }
+        } catch (e: Exception) { again(); return }
+        up = true
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.factory.createVideoSource(false); vTrack = Rtc.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
@@ -60,7 +61,11 @@ class BabyService : Service() {
         hold = Net.Hold(this) { main.post { serve() } }
         serve(); main.post(tick); meeting(); recording()
     }
-    override fun onStartCommand(i: Intent?, f: Int, id: Int) = START_NOT_STICKY
+    private var up = false
+    /* Android may close us to free memory and start us again without the camera and microphone.
+       It must never look as if it works while it cannot hear: ask for one tap instead (the parent phone rings meanwhile). */
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
+    private fun again() { Notes.show(this, Notes.AGAIN, Notes.again(this)); stopSelf() }
 
     /* listen for parent phones; start again when the WiFi changes */
     private fun serve() {
@@ -178,6 +183,7 @@ class BabyService : Service() {
     fun flip() { prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); if (capturing) { stopCam(); startCam() }; onChange?.invoke() }
 
     override fun onDestroy() {
+        if (!up) { super.onDestroy(); return }
         inst = null; main.removeCallbacksAndMessages(null); Rtc.onPcm = null
         try { server?.close() } catch (e: Exception) {}; announce?.stop(); meet?.stop(); calls.toList().forEach { it.close() }
         clients.values.toList().forEach { it.link.close(); it.peer?.close() }; clients.clear()

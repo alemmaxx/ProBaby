@@ -49,7 +49,7 @@ class BabyActivity : AppCompatActivity() {
         if (built) return
         built = true
         if (BabyService.inst == null) ContextCompat.startForegroundService(this, Intent(this, BabyService::class.java))
-        build(); main.post(poll)
+        build(); main.post(poll); stayAwake()
     }
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(14), dp(18), dp(16)) }
@@ -86,7 +86,7 @@ class BabyActivity : AppCompatActivity() {
         status.setTextColor(if (code == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
         if (s.recState == "WRITING") status.append(t(" · Merakam", " · Recording"))
         val (b, ch) = battery(this)
-        hint.text = if (!ch) t("Bateri $b% · Pasang pengecas", "Battery $b% · Plug in the charger") else t("Jauhkan telefon & wayar dari bayi", "Keep phone & cable away from baby")
+        hint.text = if (!ch) t("Bateri $b% · Pasang pengecas", "Battery $b% · Plug in the charger") else if (n > 0 && android.os.SystemClock.elapsedRealtime() / 6000 % 2 == 0L) t("Boleh tutup app, kamera kekal aktif", "You can close the app, the camera stays on") else t("Jauhkan telefon & wayar dari bayi", "Keep phone & cable away from baby")
         hint.setTextColor(if (!ch) C.LAMP else C.SOFT)
         if (code != null && code != shown) { shown = code; qr.setImageBitmap(qrImage(code, dp(230))) }
         qrBox.visibility = if (showQr && code != null) View.VISIBLE else View.GONE; qrBtn.set(showQr)

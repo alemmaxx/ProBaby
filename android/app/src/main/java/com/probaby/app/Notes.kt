@@ -9,7 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 
 object Notes {
-    const val ON = 1; const val ALERT = 2
+    const val ON = 1; const val ALERT = 2; const val AGAIN = 3
     fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("on", t("Aktif", "Running"), NotificationManager.IMPORTANCE_LOW))
@@ -19,6 +19,9 @@ object Notes {
     fun running(c: Context, a: Class<*>, text: String): Notification = NotificationCompat.Builder(c, "on").setSmallIcon(R.drawable.ic_moon)
         .setContentTitle("ProBaby").setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open(c, a))
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).build()
+    fun again(c: Context): Notification = NotificationCompat.Builder(c, "alert").setSmallIcon(R.drawable.ic_bell)
+        .setContentTitle(t("Kamera bayi terhenti", "Baby camera stopped")).setContentText(t("Sentuh untuk sambung semula", "Tap to start again")).setPriority(NotificationCompat.PRIORITY_MAX)
+        .setAutoCancel(true).setContentIntent(open(c, BabyActivity::class.java)).build()
     fun alert(c: Context, text: String): Notification = NotificationCompat.Builder(c, "alert").setSmallIcon(R.drawable.ic_bell)
         .setContentTitle(text).setContentText("ProBaby").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setContentIntent(open(c, ParentActivity::class.java))
