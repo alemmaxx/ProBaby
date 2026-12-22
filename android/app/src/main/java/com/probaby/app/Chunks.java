@@ -21,6 +21,7 @@ public final class Chunks {
         synchronized (this) {
             if (closed) return;
             out.values().removeIf(t -> now - t > 6000);
+            for (int b : urgent) if (!have.get(b) && !out.containsKey(b) && out.size() < window + 3) { out.put(b, now); go.add((long) b * SIZE); }   // the player waits for these: no queueing
             while (out.size() < window) { int b = next(); if (b < 0) break; out.put(b, now); go.add((long) b * SIZE); }
         }
         for (long o : go) ask.get(o);

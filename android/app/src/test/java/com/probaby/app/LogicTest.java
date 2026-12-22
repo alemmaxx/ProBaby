@@ -130,12 +130,12 @@ public class LogicTest {
         final byte[] v = new byte[Chunks.SIZE * 32 + 777]; new Random(3).nextBytes(v); java.io.File f = java.io.File.createTempFile("pbx", "x"); f.delete();
         final java.util.concurrent.LinkedBlockingQueue<Long> q = new java.util.concurrent.LinkedBlockingQueue<>(); final java.util.List<Long> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         final Chunks c = new Chunks(f, v.length, 4, Chunks.now(), o -> { asked.add(o); q.add(o); }); c.pump(Chunks.now());
-        Thread t = new Thread(() -> { try { int k = 0; while (!c.done()) { Long o = q.poll(5, java.util.concurrent.TimeUnit.SECONDS); if (o == null) return; Thread.sleep(5); k++;
-            if (k == 5) { q.add(o); c.got(o, new byte[10], Chunks.now()); continue; }        // a broken piece is not used
+        Thread t = new Thread(() -> { try { boolean bad = false; while (!c.done()) { Long o = q.poll(5, java.util.concurrent.TimeUnit.SECONDS); if (o == null) return; Thread.sleep(5);
+            if (!bad && o == 9L * Chunks.SIZE) { bad = true; q.add(o); c.got(o, new byte[10], Chunks.now()); continue; }        // a broken piece is not used
             c.got(o, java.util.Arrays.copyOfRange(v, o.intValue(), (int) Math.min(v.length, o + Chunks.SIZE)), Chunks.now()); } } catch (Exception e) {} }); t.start();
         Chunks.Reader r = c.new Reader(); byte[] b = new byte[600]; long from = System.nanoTime();
         assertEquals(500, r.read(v.length - 500, b, 0, 600)); assertArrayEquals(java.util.Arrays.copyOfRange(v, v.length - 500, v.length), java.util.Arrays.copyOf(b, 500));
-        if (asked.size() >= 12) throw new AssertionError("the end must come first"); assertFalse(c.done()); assertEquals(-1, r.read(v.length, b, 0, 10));
+        if (asked.size() >= 14) throw new AssertionError("the end must come first"); assertFalse(c.done()); assertEquals(-1, r.read(v.length, b, 0, 10));
         byte[] all = new byte[v.length]; int p = 0; while (p < all.length) { int n = r.read(p, all, p, Math.min(9000, all.length - p)); p += n; } assertArrayEquals(v, all);
         t.join(5000); assertTrue(c.done()); assertEquals(100, c.percent()); assertArrayEquals(v, java.nio.file.Files.readAllBytes(f.toPath())); c.close();
         try { r.read(0, b, 0, 5); fail("closed"); } catch (java.io.IOException ok) {}
