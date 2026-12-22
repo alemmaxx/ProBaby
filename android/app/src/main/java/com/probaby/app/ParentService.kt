@@ -169,6 +169,8 @@ class ParentService : Service() {
 
     /* ---- commands from the screen ---- */
     fun flip() = tell(JSONObject().put("t", "flip"))
+    fun focus(x: Float, y: Float) = tell(JSONObject().put("t", "focus").put("x", x.toDouble()).put("y", y.toDouble()))
+    fun autoFocus() = tell(JSONObject().put("t", "focus"))
     fun sens(v: Int) { prefs.sens = v; tell(JSONObject().put("t", "sens").put("v", v)) }
     /* Hold: talks while the button is down. Tap: stays on, hands-free. While the parent speaks the baby's room is muted,
        in every pause it is heard again. The two never run together, so nothing echoes. */
@@ -202,7 +204,7 @@ class ParentService : Service() {
     fun rec(m: Int, gb: Int) { recMode = m; recGb = gb; tell(JSONObject().put("t", "rec").put("m", m).put("gb", gb)) }
     fun area(z: String) { zone = z; tell(JSONObject().put("t", "zone").put("z", z)) }
     fun sound(v: Boolean) { prefs.sound = v; applySound(); onChange?.invoke() }
-    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !speaking) 1.0 else 0.0) } catch (e: Exception) {} }
+    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !speaking) (if (locked) 0.6 else 1.0) else 0.0) } catch (e: Exception) {} }
 
     /* ---- alarm ---- */
     private var after: Alarm? = null

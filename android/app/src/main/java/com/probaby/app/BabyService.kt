@@ -40,7 +40,7 @@ class BabyService : Service() {
     private fun vol() { val i = voice.iterator(); while (i.hasNext()) try { i.next().setVolume(voiceVol) } catch (e: Exception) { i.remove() } }
     private fun howling() { val now = SystemClock.elapsedRealtime(); if (now - howlAt < 350) return; howlAt = now; voiceVol = maxOf(0.05, voiceVol * 0.4); vol() }
     val lit get() = light; val talking get() = SystemClock.elapsedRealtime() < talkEnd
-    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { if (talking) { if (howl.feed(a, n, r, c)) main.post { howling() } } else cry.feed(a, n, r, c); recorder.pcm(a, n, r, c) }
+    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { if (talking) { if (howl.feed(a, n, r, c)) main.post { howling() } } else cry.feed(a, n, r, c) }
     @Volatile private var lastPcm = 0L; @Volatile private var lastReal = 0L; private var micSince = 0L
     var checkSilence = true   // the automatic test has no real microphone
 
@@ -75,6 +75,7 @@ class BabyService : Service() {
             if (!checkSilence || a.any { it.toInt() != 0 }) lastReal = now
             hear(a, n1, r, c)
         }
+        Rtc.baby.onClean = { a, n1, r, c -> recorder.pcm(a, n1, r, c) }
         inst = this
         hold = Net.Hold(this) { main.post { serve() } }
         serve(); main.post(tick); meeting(); recording()
@@ -142,6 +143,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "focus" -> Light.focus(capturer, fps, level > 0, if (j.has("x")) floatArrayOf(j.optDouble("x").toFloat().coerceIn(0f, 1f), j.optDouble("y").toFloat().coerceIn(0f, 1f)) else null)
             "off" -> halt(l)      // a parent phone switches this camera off
             "bye" -> if (clients.size == 1) hadParent = false
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
@@ -165,7 +167,7 @@ class BabyService : Service() {
         motionTap.on = prefs.rec >= 2 && on && !prefs.cool; if (!motionTap.on) motion.reset()
         if (on) recorder.start() else recorder.stop()
         val need = on && clients.isEmpty() && calls.isEmpty()
-        if (need && mic == null) mic = RoomMic { a, n, r, c -> hear(a, n, r, c) } else if (!need) { mic?.stop(); mic = null }
+        if (need && mic == null) { val fx = arrayOfNulls<VoiceFx>(1); mic = RoomMic { a, n, r, c -> hear(a, n, r, c); if (c == 1) { val b = a.copyOf(); (fx[0] ?: VoiceFx(r, true).also { fx[0] = it }).run(b, n); recorder.pcm(b, n, r, c) } else recorder.pcm(a, n, r, c) } } else if (!need) { mic?.stop(); mic = null }
         camera()
     }
     private fun applyZone() {
@@ -222,9 +224,10 @@ class BabyService : Service() {
     private fun stopCam() { try { capturer?.stopCapture() } catch (e: Exception) {}; try { capturer?.dispose() } catch (e: Exception) {}; try { helper?.dispose() } catch (e: Exception) {}; capturer = null; helper = null }
     private fun restartCam() { if (capturing) { stopCam(); startCam() }; relight() }
     /* opening or closing the camera switches the light off, so switch it on again */
-    private fun relight() { if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, if (prefs.cool) 10 else 15, true) }, d) }
-    private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, if (prefs.cool) 10 else 15, light) }
-    fun flip() { prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
+    private val fps get() = if (level > 0) 20 else if (prefs.cool) 10 else 15
+    private fun relight() { if (!light && Light.at != null) main.postDelayed({ Light.focus(capturer, fps, level > 0, Light.at) }, 1500); if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, fps, true, level > 0) }, d) }
+    private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, fps, light, level > 0) }
+    fun flip() { Light.at = null; prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
 
     override fun onDestroy() {
         if (!up) { super.onDestroy(); return }

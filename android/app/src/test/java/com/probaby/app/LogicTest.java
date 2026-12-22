@@ -114,4 +114,14 @@ public class LogicTest {
         g.reset(); int first = -1; short[] v = parts[1]; for (int i = 0; i + 480 <= R * 3; i += 480) { short[] z = voice(0.01, 150, 0, 1, 0, 0.002); g.feed(z, 480, R, 1); }
         for (int i = 0; i + 480 <= v.length && first < 0; i += 480) { System.arraycopy(v, i, b, 0, 480); g.feed(b, 480, R, 1); if (g.isSpeaking()) first = i / 48; } assertTrue(first >= 0 && first <= 60);   // opens within 60 ms
     }
+
+    static double db(short[] p, double from, double to) { double e = 0; int a = (int) (from * R), b = (int) (to * R); for (int i = a; i < b; i++) e += p[i] * (double) p[i]; return 10 * Math.log10(e / (b - a) / 1073741824.0 + 1e-10); }
+    static short[] fx(short[] p, boolean baby) { VoiceFx f = new VoiceFx(R, baby); short[] o = p.clone(), b = new short[480]; for (int i = 0; i + 480 <= o.length; i += 480) { System.arraycopy(o, i, b, 0, 480); f.run(b, 480); System.arraycopy(b, 0, o, i, 480); } return o; }
+    @Test public void clearVoice() {
+        for (boolean baby : new boolean[]{true, false}) {
+            short[] fan = fx(voice(12, 200, 0, 1, 0, 0.02), baby); if (db(fan, 8, 12) > -40) throw new AssertionError("fan " + db(fan, 8, 12));        // was -34
+            short[] far = fx(voice(16, 200, 0.02, 0.7, 0.3, 0.001), baby); double l = db(far, 10, 16); if (l < -29 || l > -10) throw new AssertionError("far voice " + l);   // was about -42
+            short[] near = fx(voice(10, 200, 0.9, 0.7, 0.3, 0.001), baby); for (short v : near) if (Math.abs(v) > 30000) throw new AssertionError("too loud " + v);
+        }
+    }
 }

@@ -40,7 +40,7 @@ public final class CryDetector {
         // loud but not a cry (vacuum cleaner, talk, own sleep sound): slowly gets used to it as well
         if (k != 1) floor += (db < floor ? 0.2f : k > 1 ? 0.002f : 0.004f) * (db - floor);
         add(kind[at], -1); kind[at] = (byte) k; add(k, 1); at = (at + 1) % WIN;
-        double talk = sens == 2 ? 0 : 0.5 * talks, need = WIN * (own ? 0.5 : sens == 0 ? 0.4 : 0.27) + talk;
+        double talk = sens == 2 ? 0 : 0.5 * talks, need = WIN * (own ? 0.55 : sens == 0 ? 0.4 : 0.27) + talk;
         if (!crying && (cries >= need || (talks <= 8 && cries >= WIN * 0.15 && cries + louds >= WIN * (own ? 0.55 : 0.4) + talk))) crying = true;
         else if (crying && cries + louds < WIN * 0.12) crying = false;
     }

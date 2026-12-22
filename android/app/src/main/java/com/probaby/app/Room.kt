@@ -73,31 +73,61 @@ class SoundPlayer(private val c: Context, private val done: () -> Unit) {
     }
 }
 
-/* The flash as a night light. While the camera is running the light belongs to the camera session,
-   otherwise the phone's own torch switch is used. */
+/* Flash and tap-to-focus. While the camera is running both belong to the camera session,
+   otherwise the phone's own torch switch is used. (Focus as in ProMultiCam.) */
 object Light {
+    /* the chosen point, 0..1 of the upright picture; null = automatic */
+    @Volatile var at: FloatArray? = null; @Volatile var focused = 0; @Volatile private var lit = false
     fun has(c: Context) = c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH)
-    fun set(c: Context, cap: CameraVideoCapturer?, fps: Int, on: Boolean) {
-        if (cap != null && session(cap, fps, on)) return
+    fun set(c: Context, cap: CameraVideoCapturer?, fps: Int, on: Boolean, wide: Boolean) {
+        lit = on; if (cap != null && session(cap, fps, wide, false, true) != null) return
         try { val m = c.getSystemService(CameraManager::class.java); val id = m.cameraIdList.firstOrNull { m.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return; m.setTorchMode(id, on) } catch (e: Exception) {}
     }
+    /* sharp and well lit at that point; after 3 seconds it keeps following that spot by itself */
+    fun focus(cap: CameraVideoCapturer?, fps: Int, wide: Boolean, p: FloatArray?): Boolean {
+        at = p; cap ?: return false
+        val h = session(cap, fps, wide, p != null, false) ?: return false
+        if (p != null) h.postDelayed({ if (at === p) session(cap, fps, wide, false, false) }, 3000)
+        return true
+    }
     private fun <T> field(o: Any, type: Class<T>): T? { for (f in o.javaClass.declaredFields) try { f.isAccessible = true; val v = f.get(o); if (type.isInstance(v)) return type.cast(v) } catch (e: Exception) {}; return null }
-    private fun session(cap: Any, fps: Int, on: Boolean): Boolean {
+    private fun session(cap: Any, fps: Int, wide: Boolean, now: Boolean, torch: Boolean): Handler? {
         var k: Class<*>? = cap.javaClass; var s: Any? = null
         while (k != null && k != Any::class.java && s == null) { for (f in k.declaredFields) try { f.isAccessible = true; val v = f.get(cap); if (v != null && v.javaClass.simpleName == "Camera2Session") s = v } catch (e: Exception) {}; k = k.superclass }
-        s ?: return false
-        val dev = field(s, CameraDevice::class.java) ?: return false; val cs = field(s, CameraCaptureSession::class.java) ?: return false; val sf = field(s, Surface::class.java) ?: return false
-        val h = field(s, Handler::class.java) ?: return false; val ch = field(s, CameraCharacteristics::class.java) ?: return false
-        if (ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) != true) return false
+        s ?: return null
+        val dev = field(s, CameraDevice::class.java) ?: return null; val cs = field(s, CameraCaptureSession::class.java) ?: return null; val sf = field(s, Surface::class.java) ?: return null
+        val h = field(s, Handler::class.java) ?: return null; val ch = field(s, CameraCharacteristics::class.java) ?: return null
+        val flash = ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true; val p = at
+        if (torch && !flash) return null
         h.post { try {
             val rb = dev.createCaptureRequest(CameraDevice.TEMPLATE_RECORD); rb.addTarget(sf)
             @Suppress("UNCHECKED_CAST")
             ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.minByOrNull { Math.abs(it.upper - fps) * 10 + it.lower }?.let { rb.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it as Range<Int>) }
             rb.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO); rb.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
-            if (ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO) == true) rb.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
-            rb.set(CaptureRequest.FLASH_MODE, if (on) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF); cs.setRepeatingRequest(rb.build(), null, h)
+            if (ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES)?.contains(CameraMetadata.CONTROL_AE_ANTIBANDING_MODE_AUTO) == true) rb.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, CameraMetadata.CONTROL_AE_ANTIBANDING_MODE_AUTO)
+            val af = ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf()
+            if (af.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) rb.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+            if (flash) rb.set(CaptureRequest.FLASH_MODE, if (lit) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
+            if (p != null) {
+                val a = ch.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: android.graphics.Rect(0, 0, 4000, 3000)
+                val (sx, sy) = spot(p[0], p[1], ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, a.width() / a.height().toFloat(), if (wide) 16f / 9 else 4f / 3)
+                val half = (minOf(a.width(), a.height()) * 0.09f).toInt(); val cx = (a.left + sx * a.width()).toInt(); val cy = (a.top + sy * a.height()).toInt()
+                val m = arrayOf(android.hardware.camera2.params.MeteringRectangle(android.graphics.Rect((cx - half).coerceIn(a.left, a.right - 2), (cy - half).coerceIn(a.top, a.bottom - 2), (cx + half).coerceIn(a.left + 1, a.right - 1), (cy + half).coerceIn(a.top + 1, a.bottom - 1)), android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1))
+                if ((ch.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) rb.set(CaptureRequest.CONTROL_AE_REGIONS, m)
+                if ((ch.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) { rb.set(CaptureRequest.CONTROL_AF_REGIONS, m)
+                    if (now && af.contains(CameraMetadata.CONTROL_AF_MODE_AUTO)) { rb.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)
+                        rb.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL); cs.capture(rb.build(), null, h)
+                        rb.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE); cs.setRepeatingRequest(rb.build(), null, h)
+                        rb.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START); cs.capture(rb.build(), null, h); focused++; return@post } }
+            }
+            cs.setRepeatingRequest(rb.build(), null, h); if (now) focused++
         } catch (e: Exception) {} }
-        return true
+        return h
+    }
+    /* upright picture -> camera sensor; the video may be a cut-out of the full sensor picture */
+    fun spot(u: Float, v: Float, turn: Int, sensor: Float, video: Float): kotlin.Pair<Float, Float> {
+        val (x, y) = when (turn) { 90 -> v to 1 - u; 270 -> 1 - v to u; 180 -> 1 - u to 1 - v; else -> u to v }
+        return if (video > sensor) x to 0.5f + (y - 0.5f) * sensor / video else 0.5f + (x - 0.5f) * video / sensor to y
     }
 }
 

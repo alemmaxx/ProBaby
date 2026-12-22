@@ -68,6 +68,16 @@ class ParentActivity : AppCompatActivity() {
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
         stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         stage.contentDescription = t("Skrin penuh", "Full screen"); stage.setOnClickListener { if (ParentService.inst?.on == true && zoneBox == null) { val hide = !full; full = hide; for (i in 0 until r.childCount) r.getChildAt(i).let { if (it !== stage && it !== old) it.visibility = if (hide) View.GONE else View.VISIBLE } } }
+        // tap = focus there, double tap = whole screen, hold = automatic again
+        val touch = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent) = true
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { stage.performClick(); return true }
+            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { val v = view ?: return true; val p = ParentService.inst ?: return true
+                if (!p.on || !video || v.width == 0) return true
+                val x = (e.x - v.left) / v.width; val y = (e.y - v.top) / v.height
+                if (x in 0f..1f && y in 0f..1f) { p.focus(x, y); ring(e.x, e.y) }; return true }
+            override fun onLongPress(e: android.view.MotionEvent) { val p = ParentService.inst; if (p?.on == true && video) { p.autoFocus(); Toast.makeText(this@ParentActivity, t("Fokus auto", "Auto focus"), Toast.LENGTH_SHORT).show() } } })
+        stage.setOnTouchListener { _, e -> touch.onTouchEvent(e); true }
         cover = txt("", 16, C.SOFT).apply { gravity = Gravity.CENTER; background = box(C.CARD, 4); setPadding(dp(30), 0, dp(30), 0); setLineSpacing(dp(6).toFloat(), 1f) }
         stage.addView(cover, FrameLayout.LayoutParams(FILL, FILL))
         adder = col().apply { gravity = Gravity.CENTER; background = box(0xFF252B52.toInt(), 22); setPadding(dp(26), dp(10), dp(26), dp(10)); isClickable = true; visibility = View.GONE
@@ -123,6 +133,11 @@ class ParentActivity : AppCompatActivity() {
             .setPositiveButton(t("Putus", "Disconnect")) { _, _ -> ParentService.inst?.halt(); out() }.setNegativeButton(t("Batal", "Cancel"), null)
         if (s?.on == true) b.setNeutralButton(t("Putus & matikan kamera", "Disconnect & camera off")) { _, _ -> ParentService.inst?.babyOff(); out() }
         b.show()
+    }
+    private fun ring(x: Float, y: Float) {
+        val z = dp(76); val v = View(this).apply { background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setStroke(dp(2), C.LAMP) }; scaleX = 1.5f; scaleY = 1.5f; alpha = 0f }
+        stage.addView(v, FrameLayout.LayoutParams(z, z).apply { leftMargin = (x - z / 2).toInt(); topMargin = (y - z / 2).toInt() })
+        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).withEndAction { v.animate().alpha(0f).setStartDelay(1300).setDuration(400).withEndAction { stage.removeView(v) }.start() }.start()
     }
     private fun camSheet() {
         val cams = prefs.cams(); val rows = HashMap<String, TextView>(); val find = Finder(this) { paintCams(rows) }

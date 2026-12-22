@@ -12,8 +12,8 @@ import org.webrtc.audio.JavaAudioDeviceModule
 /* The video and sound engine, shared by the whole app */
 object Rtc {
     lateinit var egl: EglBase; private set
-    /* one engine for each job: the baby phone hears the room as it is, the parent phone uses its call microphone (echo and noise removed by the phone) */
-    class Engine(val factory: PeerConnectionFactory) { @Volatile var onPcm: ((ShortArray, Int, Int, Int) -> Unit)? = null }
+    /* one engine for each job. onPcm: the microphone as it is (cry check, hands-free check); onClean: after the clear-voice chain, as it is sent */
+    class Engine(val factory: PeerConnectionFactory) { @Volatile var onPcm: ((ShortArray, Int, Int, Int) -> Unit)? = null; @Volatile var onClean: ((ShortArray, Int, Int, Int) -> Unit)? = null }
     lateinit var baby: Engine; private set
     lateinit var parent: Engine; private set
     private var ready = false
@@ -26,16 +26,17 @@ object Rtc {
         baby = lazyEngine(app, false); parent = lazyEngine(app, true); ready = true
     }
     private fun lazyEngine(c: Context, call: Boolean): Engine {
-        var e: Engine? = null
+        var e: Engine? = null; var fx: VoiceFx? = null; var fxRate = 0
         val adm = JavaAudioDeviceModule.builder(c)
-            .setAudioSource(if (call) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC)
+            .setAudioSource(MediaRecorder.AudioSource.MIC)      // natural sound, like ProMultiCam: no telephone voice
             .setUseHardwareAcousticEchoCanceler(call && JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported())
-            .setUseHardwareNoiseSuppressor(call && JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
+            .setUseHardwareNoiseSuppressor(false)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setSamplesReadyCallback { s ->
-                val d = s.data; val n = d.size / 2; val a = ShortArray(n)
-                java.nio.ByteBuffer.wrap(d).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(a)
-                e?.onPcm?.invoke(a, n, s.sampleRate, s.channelCount)
+            .setAudioRecordDataCallback { _, ch, rate, buf ->
+                val b = buf.duplicate().apply { clear() }.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer(); val n = b.remaining(); val a = ShortArray(n); b.get(a)
+                e?.onPcm?.invoke(a.copyOf(), n, rate, ch)
+                if (ch == 1) { if (fx == null || fxRate != rate) { fx = VoiceFx(rate, !call); fxRate = rate }; fx!!.run(a, n); b.position(0); b.put(a) }
+                e?.onClean?.invoke(a, n, rate, ch)
             }.createAudioDeviceModule()
         return Engine(PeerConnectionFactory.builder().setAudioDeviceModule(adm)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
@@ -43,16 +44,16 @@ object Rtc {
     }
 
     private fun sound(e: Engine, id: String, vararg on: kotlin.Pair<String, Boolean>) = e.factory.createAudioTrack(id, e.factory.createAudioSource(MediaConstraints().apply { on.forEach { mandatory.add(MediaConstraints.KeyValuePair(it.first, "${it.second}")) } }))
-    /* what the parent hears: hiss and hum removed. The cry check still gets the untouched microphone. */
-    fun mic(): AudioTrack = sound(baby, "pb-a", "googEchoCancellation" to false, "googNoiseSuppression" to true, "googAutoGainControl" to false, "googHighpassFilter" to true)
-    /* parent's voice: clean, and never made louder by itself, because that is what starts a howl */
-    fun voice(): AudioTrack = sound(parent, "pb-t", "googEchoCancellation" to true, "googNoiseSuppression" to true, "googAutoGainControl" to false, "googHighpassFilter" to true)
+    /* cleaned by our own chain (VoiceFx) before it gets here, so the call-style processing stays off */
+    private fun plain(e: Engine, id: String) = sound(e, id, "googEchoCancellation" to false, "googNoiseSuppression" to false, "googAutoGainControl" to false, "googHighpassFilter" to false)
+    fun mic(): AudioTrack = plain(baby, "pb-a")
+    fun voice(): AudioTrack = plain(parent, "pb-t")
     /* picture quality: 0 saver, 1 HD, 2 Full HD */
     fun quality(pc: PeerConnection, q: Int, far: Boolean) {
         val max = (if (far) intArrayOf(500_000, 1_500_000, 2_500_000) else intArrayOf(900_000, 3_000_000, 6_000_000))[q]
         try { pc.setBitrate(150_000, if (far) max / 2 else max * 2 / 3, max + 100_000) } catch (e: Exception) {}
         pc.senders.forEach { s -> try { val p = s.parameters
-            if (s.track()?.kind() == "video") { p.degradationPreference = if (q == 0) RtpParameters.DegradationPreference.BALANCED else RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION; p.encodings.forEach { it.maxBitrateBps = max } } else p.encodings.forEach { it.maxBitrateBps = 48_000 }
+            if (s.track()?.kind() == "video") { p.degradationPreference = if (q == 0) RtpParameters.DegradationPreference.BALANCED else RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION; p.encodings.forEach { it.maxBitrateBps = max } } else p.encodings.forEach { it.maxBitrateBps = 64_000 }
             s.parameters = p } catch (e: Exception) {} }
     }
     fun talkSender(pc: PeerConnection): RtpSender? = try { pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO }?.sender } catch (e: Exception) { null }
