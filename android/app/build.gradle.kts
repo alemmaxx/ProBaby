@@ -1,3 +1,5 @@
+import java.security.KeyStore
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -27,7 +29,7 @@ android {
             storeFile = ksFile
             val pass = env("PB_KS_PASS", "probaby-test")
             storePassword = pass; keyPassword = pass
-            keyAlias = java.security.KeyStore.getInstance(ksFile, pass.toCharArray()).let { k -> k.aliases().toList().first { k.isKeyEntry(it) } }
+            keyAlias = KeyStore.getInstance(ksFile, pass.toCharArray()).let { k -> k.aliases().toList().first { k.isKeyEntry(it) } }
         }
     }
     buildTypes {
