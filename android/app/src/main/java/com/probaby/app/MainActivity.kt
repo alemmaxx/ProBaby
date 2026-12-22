@@ -23,7 +23,6 @@ class MainActivity : AppCompatActivity() {
     private fun draw() {
         val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
         r.background = Sky(this, true); window.statusBarColor = Sky.TOP; window.navigationBarColor = Sky.CLOUD
-        androidx.core.view.WindowCompat.getInsetsController(window, r).isAppearanceLightNavigationBars = true
         val lang = txt("BM | EN", 14, C.CREAM, true).apply { text = if (p.en) "BM  |  [EN]" else "[BM]  |  EN"; setPadding(dp(14), dp(12), dp(14), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
         r.addView(lang, lp(WRAP, WRAP).apply { gravity = Gravity.END })
         r.addView(View(this), lp(1, 0, 0.6f))
@@ -43,6 +42,7 @@ class MainActivity : AppCompatActivity() {
         r.addView(txt(t("Tetap jenguk bayi anda", "Keep checking on your baby"), 13, Sky.INK, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, Sky.INK).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         setContentView(r)
+        androidx.core.view.WindowCompat.getInsetsController(window, r).isAppearanceLightNavigationBars = true   // only after the page exists
     }
     private fun card(ic: Int, a: String, b: String, bg: Int, fg: Int, on: () -> Unit): LinearLayout = row().apply {
         background = tapBox(bg, 26); setPadding(dp(22), dp(22), dp(22), dp(22)); setOnClickListener { on() }
