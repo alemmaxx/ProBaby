@@ -146,6 +146,7 @@ class ParentService : Service() {
         if (leaving || link !== l || peer?.take(j) == true) return
         if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
         if (j.optString("t") == "log") { log = j.optJSONArray("a"); return }
+        if (j.optString("t") in FILE) { onFile?.invoke(j); return }
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
@@ -168,6 +169,9 @@ class ParentService : Service() {
     private fun tell(j: JSONObject) { link?.send(j) }
 
     /* ---- commands from the screen ---- */
+    /* recordings over mobile data travel on the same line */
+    var onFile: ((JSONObject) -> Unit)? = null; private val FILE = setOf("list", "chunk", "thumb", "gone")
+    fun file(j: JSONObject) = tell(j)
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun focus(x: Float, y: Float) = tell(JSONObject().put("t", "focus").put("x", x.toDouble()).put("y", y.toDouble()))
     fun autoFocus() = tell(JSONObject().put("t", "focus"))

@@ -109,7 +109,10 @@ class LoopTest {
         ui { ParentService.inst!!.rec(2, 2) }; Thread.sleep(1500)
         go(RecActivity::class.java); Thread.sleep(5000); shot("10-rec")
         until("open clip", 15) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Menangis") } }; Thread.sleep(4000); shot("11-play")
-        tap("Simpan"); until("kept", 10) { BabyService.inst!!.clips.list().any { Clips.kept(it.name) } }
+        // save: a copy in this phone's gallery
+        fun inGallery(): Int = c.contentResolver.query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, "_display_name LIKE 'ProBaby-%'", null, null)?.use { it.count } ?: 0
+        val g0 = inGallery(); tap("Simpan"); until("in the gallery", 15) { inGallery() == g0 + 1 }; Thread.sleep(500)
+        tap("Kekal"); until("kept", 10) { BabyService.inst!!.clips.list().any { Clips.kept(it.name) } }
         // the oldest go first, kept ones stay
         val cl = BabyService.inst!!.clips; for (i in 1..5) File(cl.dir, "2020010$i-000000-all.mp4").writeBytes(ByteArray(1_000_000))
         assertTrue(cl.room(cl.list().sumOf { it.length() } - 1_500_000, 0, 0)); val left = cl.list().map { it.name }
@@ -199,6 +202,9 @@ class LoopTest {
         ui { ParentService.inst!!.ok() }; Thread.sleep(1500); tap("Video")
         val f1 = ParentService.inst!!.video.frames; until("video on data", 25) { ParentService.inst!!.video.frames > f1 + 10 }
         shot("8-datavideo")
+        // recordings over mobile data: list, pictures and saving
+        ui { ParentService.inst!!.rec(0, 2) }; go(RecActivity::class.java); until("gallery on data", 30) { find(ins.uiAutomation.rootInActiveWindow, "Menangis") }; Thread.sleep(4000); shot("8b-datarec")
+        val g1 = inGallery(); until("save on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Simpan Menangis") } }; until("saved over data", 60) { inGallery() == g1 + 1 }; ins.uiAutomation.performGlobalAction(1); Thread.sleep(1500)
         assertTrue("seen online over data", Finder.data(c, real)); assertFalse(Finder.data(c, gone))
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")

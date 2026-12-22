@@ -25,6 +25,16 @@ class Clips(c: Context) {
         }
         return true
     }
+    /* a small picture and the length in seconds, for the gallery */
+    private fun look(f: File): kotlin.Pair<ByteArray, Long> {
+        val m = android.media.MediaMetadataRetriever()
+        return try {
+            m.setDataSource(f.path); val ms = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+            val b = m.getFrameAtTime(minOf(ms / 2, 5000) * 1000); val o = java.io.ByteArrayOutputStream()
+            if (b != null) { val w = 320; android.graphics.Bitmap.createScaledBitmap(b, w, maxOf(1, b.height * w / b.width), true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, o) }
+            o.toByteArray() to ms / 1000
+        } catch (e: Exception) { ByteArray(0) to 0L } finally { try { m.release() } catch (e: Exception) {} }
+    }
     /* questions from the parent phone; runs on the line's own thread */
     @Synchronized fun answer(j: JSONObject): JSONObject? {
         val n = j.optString("n")
@@ -37,9 +47,10 @@ class Clips(c: Context) {
         return when (j.optString("t")) {
             "get" -> RandomAccessFile(f, "r").use { r ->
                 val o = j.optLong("o").coerceIn(0, r.length()); r.seek(o)
-                val b = ByteArray(minOf(90_000L, r.length() - o).toInt()); r.readFully(b)
+                val b = ByteArray(minOf(j.optLong("m", 90_000L).coerceIn(1000L, 90_000L), r.length() - o).toInt()); r.readFully(b)
                 JSONObject().put("t", "chunk").put("n", n).put("o", o).put("z", r.length()).put("d", java.util.Base64.getEncoder().encodeToString(b))
             }
+            "thumb" -> { val (b, sec) = look(f); JSONObject().put("t", "thumb").put("n", n).put("s", sec).put("d", java.util.Base64.getEncoder().encodeToString(b)) }
             "del" -> { f.delete(); answer(JSONObject().put("t", "list")) }
             "keep" -> { f.renameTo(File(dir, if (kept(n)) n.replace("-k.mp4", ".mp4") else n.replace(".mp4", "-k.mp4"))); answer(JSONObject().put("t", "list")) }
             else -> null

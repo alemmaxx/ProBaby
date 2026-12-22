@@ -137,7 +137,7 @@ class ParentActivity : AppCompatActivity() {
     private fun ring(x: Float, y: Float) {
         val z = dp(76); val v = View(this).apply { background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setStroke(dp(2), C.LAMP) }; scaleX = 1.5f; scaleY = 1.5f; alpha = 0f }
         stage.addView(v, FrameLayout.LayoutParams(z, z).apply { leftMargin = (x - z / 2).toInt(); topMargin = (y - z / 2).toInt() })
-        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).withEndAction { v.animate().alpha(0f).setStartDelay(1300).setDuration(400).withEndAction { stage.removeView(v) }.start() }.start()
+        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).start(); v.postDelayed({ stage.removeView(v) }, 1800)   // also right when the phone has animations switched off
     }
     private fun camSheet() {
         val cams = prefs.cams(); val rows = HashMap<String, TextView>(); val find = Finder(this) { paintCams(rows) }

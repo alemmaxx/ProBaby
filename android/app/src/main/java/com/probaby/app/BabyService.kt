@@ -143,6 +143,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "list", "get", "thumb", "del", "keep" -> filer.execute { try { clips.answer(j)?.let { l.send(it) } } catch (e: Exception) {} }   // recordings over mobile data
             "focus" -> Light.focus(capturer, fps, level > 0, if (j.has("x")) floatArrayOf(j.optDouble("x").toFloat().coerceIn(0f, 1f), j.optDouble("y").toFloat().coerceIn(0f, 1f)) else null)
             "off" -> halt(l)      // a parent phone switches this camera off
             "bye" -> if (clients.size == 1) hadParent = false
@@ -224,12 +225,14 @@ class BabyService : Service() {
     private fun stopCam() { try { capturer?.stopCapture() } catch (e: Exception) {}; try { capturer?.dispose() } catch (e: Exception) {}; try { helper?.dispose() } catch (e: Exception) {}; capturer = null; helper = null }
     private fun restartCam() { if (capturing) { stopCam(); startCam() }; relight() }
     /* opening or closing the camera switches the light off, so switch it on again */
+    private val filer = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val fps get() = if (level > 0) 20 else if (prefs.cool) 10 else 15
     private fun relight() { if (!light && Light.at != null) main.postDelayed({ Light.focus(capturer, fps, level > 0, Light.at) }, 1500); if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, fps, true, level > 0) }, d) }
     private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, fps, light, level > 0) }
     fun flip() { Light.at = null; prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
 
     override fun onDestroy() {
+        filer.shutdown()
         if (!up) { super.onDestroy(); return }
         inst = null; main.removeCallbacksAndMessages(null); Rtc.baby.onPcm = null
         try { server?.close() } catch (e: Exception) {}; announce?.stop(); meet?.stop(); calls.toList().forEach { it.close() }
