@@ -59,7 +59,7 @@ class BabyActivity : AppCompatActivity() {
         r.addView(stage, lp(FILL, 0, 1f, t = dp(12), b = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
-        stage.addView(view, FrameLayout.LayoutParams(FILL, FILL))
+        stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         qr = ImageView(this)
         qrBox = col().apply { gravity = Gravity.CENTER; background = box(Color.WHITE, 20); setPadding(dp(8), dp(8), dp(8), dp(12))
             addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas dengan telefon ibu bapa", "Scan with the parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER }) }

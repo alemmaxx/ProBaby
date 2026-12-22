@@ -24,7 +24,7 @@ class LoopTest {
     @Test fun wholeNight() {
         for (p in listOf("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")) sh("pm grant ${c.packageName} android.permission.$p")
         sh("dumpsys deviceidle whitelist +${c.packageName}"); Thread.sleep(1500)
-        go(MainActivity::class.java); shot("1-home")
+        go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
         go(ParentActivity::class.java); shot("2-pair")
         go(BabyActivity::class.java)
         until("baby service", 15) { BabyService.inst != null }

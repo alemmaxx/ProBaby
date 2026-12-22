@@ -75,7 +75,7 @@ class ParentActivity : AppCompatActivity() {
         val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
-        stage.addView(view, FrameLayout.LayoutParams(FILL, FILL))
+        stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         cover = txt("", 16, C.SOFT).apply { gravity = Gravity.CENTER; background = box(C.CARD, 4); setPadding(dp(30), 0, dp(30), 0); setLineSpacing(dp(6).toFloat(), 1f) }
         stage.addView(cover, FrameLayout.LayoutParams(FILL, FILL))
         bar = SoundBar(this); r.addView(bar, lp(FILL, dp(56), t = dp(10), b = dp(10)))
