@@ -26,7 +26,9 @@ jobs:
           PB_TRIAL: ${{ github.ref_name == 'data' && '1' || '0' }}
           PB_VERSION_CODE: ${{ github.run_number }}
           PB_KS_PASS: ${{ secrets.PB_KS_PASS }}
-        run: gradle -p android testReleaseUnitTest assembleRelease --no-daemon
+        run: |
+          # the library server is sometimes busy: try up to 3 times
+          for i in 1 2 3; do gradle -p android testReleaseUnitTest assembleRelease --no-daemon && exit 0; sleep 60; done; exit 1
       - name: Which key signed it
         run: $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -E "DN|SHA-256"
       - uses: actions/upload-artifact@v4

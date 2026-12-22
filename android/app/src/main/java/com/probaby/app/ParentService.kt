@@ -121,7 +121,7 @@ class ParentService : Service() {
     fun halt() { tell(JSONObject().put("t", "bye")); main.postDelayed({ stopSelf() }, 500) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
-    private fun live() { on = true; wasOn = true; if (alarm == Alarm.LOST || alarm == Alarm.STOPPED) ok(); seenLost = false; quietUntil.remove(Alarm.LOST); status() }
+    private fun live() { after = null; on = true; wasOn = true; if (alarm == Alarm.LOST || alarm == Alarm.STOPPED) ok(); seenLost = false; quietUntil.remove(Alarm.LOST); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
@@ -174,10 +174,12 @@ class ParentService : Service() {
     private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !talking) 1.0 else 0.0) } catch (e: Exception) {} }
 
     /* ---- alarm ---- */
+    private var after: Alarm? = null
     fun ring(a: Alarm) {
         val now = SystemClock.elapsedRealtime()
         val cur = alarm
         if (cur == a || now < (quietUntil[a] ?: 0L)) return
+        if (cur != null && a.ordinal > cur.ordinal && a == Alarm.STOPPED) after = a   // told only once, so keep it for after OK
         if (cur != null && a.ordinal > cur.ordinal) return      // the more serious one stays
         alarm = a; applySound(); Notes.show(this, Notes.ALERT, Notes.alert(this, alarmText(a)))
         if (player == null) {
@@ -202,6 +204,7 @@ class ParentService : Service() {
         try { player?.stop() } catch (e: Exception) {}; player?.release(); player = null
         try { @Suppress("DEPRECATION") getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) {}
         onChange?.invoke()
+        after?.let { after = null; ring(it) }
     }
     fun alarmText(a: Alarm) = when (a) {
         Alarm.CRY -> t("Bayi menangis", "Baby is crying"); Alarm.LOST -> t("Sambungan terputus", "Connection lost")
@@ -212,7 +215,7 @@ class ParentService : Service() {
     private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") + (if (isFar) " · Data" else "") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
 
     override fun onDestroy() {
-        run = false; inst = null; main.removeCallbacksAndMessages(null); ok()
+        run = false; inst = null; after = null; main.removeCallbacksAndMessages(null); ok()
         link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
         onChange?.invoke(); super.onDestroy()
     }

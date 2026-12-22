@@ -156,7 +156,9 @@ class LoopTest {
         // swiped away while working: both go on
         ui { ParentService.inst!!.onTaskRemoved(null); BabyService.inst!!.onTaskRemoved(null) }; Thread.sleep(1500); assertNotNull(ParentService.inst); assertNotNull(BabyService.inst)
         // baby phone stopped on purpose: rings once, and after OK a swipe closes the parent phone too
-        ui { BabyService.inst!!.halt() }; until("told it was stopped", 10) { ParentService.inst!!.alarm == ParentService.Alarm.STOPPED }
+        // even when another alarm is ringing at that moment
+        ui { ParentService.inst!!.ok(); ParentService.inst!!.ring(ParentService.Alarm.LOST) }
+        ui { BabyService.inst!!.halt() }; Thread.sleep(1500); ui { ParentService.inst!!.ok() }; until("told it was stopped", 10) { ParentService.inst!!.alarm == ParentService.Alarm.STOPPED }
         ui { ParentService.inst!!.onTaskRemoved(null) }; Thread.sleep(800); assertNotNull(ParentService.inst)
         ui { ParentService.inst!!.ok() }; Thread.sleep(16000); assertNull(ParentService.inst!!.alarm); assertNull(BabyService.inst)
         ui { ParentService.inst!!.onTaskRemoved(null) }; until("closed", 5) { ParentService.inst == null }
