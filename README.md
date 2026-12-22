@@ -1,14 +1,15 @@
 # ProBaby
 
-Telefon lama jadi monitor bayi. WiFi sahaja, tanpa server dan tanpa internet.
+Telefon lama jadi kamera bayi. Android 8 ke atas.
 
-**Muat turun:** [ProBaby.apk](../../releases/latest/download/ProBaby.apk) (Android 8 ke atas)
+**Muat turun:** [ProBaby.apk](../../releases/latest/download/ProBaby.apk)
 
-1. Pasang di dua telefon, WiFi yang sama
-2. Telefon bilik bayi: pilih **Bayi**
-3. Telefon anda: pilih **Ibu Bapa**, imbas QR
+1. Pasang di dua telefon, WiFi sama
+2. Telefon kedua: pilih **Bayi**
+3. Main phone: pilih **Ibu Bapa**, imbas QR
 
-Alat bantuan sahaja, bukan alat perubatan atau keselamatan. Tetap jenguk bayi anda.
+WiFi percuma. Data di luar rumah: **Pro, RM12 sekali bayar** (cuba 3 hari percuma).
 
-`android/probaby-test.keystore` ialah kunci ujian. Untuk jualan, isi Secrets `PB_KEYSTORE_B64` dan `PB_KS_PASS`.
+Alat bantuan sahaja, bukan alat perubatan atau keselamatan.
 
+Branch `main` = app rasmi. Branch `data` = versi ujian.
