@@ -14,7 +14,7 @@ adb pull /sdcard/Android/data/com.probaby.app/files/. shots/
 P=com.probaby.app
 swipe() {
   adb root; sleep 3; adb wait-for-device
-  adb shell am force-stop $P; for x in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$x; done
+  adb shell dumpsys deviceidle whitelist +$P; adb shell am force-stop $P; for x in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$x; done
   D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r')
   adb shell "rm -f $D/files/clips/*; echo '<map><int name=\"rec\" value=\"3\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
   adb shell am start -W -n $P/.BabyActivity; sleep 12
@@ -26,6 +26,19 @@ swipe() {
   echo "pid after $B, recording $S1 -> $S2 bytes, listening: $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
   [ -n "$B" ] && [ "$A" = "$B" ] && [ "$S2" -gt "$S1" ] && echo "SWIPE OK"
 }
-swipe 2>&1 | tee shots/swipe.txt
+# nothing going on: swiping closes everything
+idle() {
+  D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r')
+  for w in Baby Parent; do
+    adb shell am force-stop $P
+    adb shell "echo '<map><string name=\"pair\">PROBABY1|abcdefgh|AAAAAAAAAAAAAAAAAAAAAA|10.0.2.99|47815</string></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
+    adb shell am start -W -n $P/.${w}Activity >/dev/null; sleep 8
+    R1=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*${w}Service"); adb shell input keyevent HOME; sleep 2
+    T=$(adb shell am stack list | grep -oE "taskId=[0-9]+: $P" | grep -oE "[0-9]+" | head -1); adb shell am stack remove $T; sleep 5
+    R2=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*${w}Service"); echo "$w idle: running before $R1, after swipe $R2"
+    [ "$R1" -gt 0 ] && [ "$R2" = 0 ] && echo "IDLE $w OK"
+  done
+}
+(swipe; idle) 2>&1 | tee shots/swipe.txt
 adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt
-grep -q "^OK (" shots/result.txt && grep -q "SWIPE OK" shots/swipe.txt
+grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 3 ]

@@ -85,7 +85,7 @@ class ParentActivity : AppCompatActivity() {
         val b = row(); fun small(s: String, on: () -> Unit) = b.addView(txt(s, 14, C.SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(8)); setOnClickListener { on() } }, lp(0, WRAP, 1f))
         small(t("Uji penggera", "Test alarm")) { ParentService.inst?.ring(ParentService.Alarm.TEST) }
         small(t("Tukar telefon", "Change phone")) { scanNow() }
-        small(t("Henti", "Stop")) { ask(t("Henti mendengar bayi?", "Stop listening to baby?"), t("Henti", "Stop")) { stopService(Intent(this, ParentService::class.java)); ParentService.inst = null; finish() } }
+        small(t("Henti", "Stop")) { ask(t("Henti mendengar bayi?", "Stop listening to baby?"), t("Henti", "Stop")) { ParentService.inst?.halt(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
         r.addView(b); f.addView(r, FrameLayout.LayoutParams(FILL, FILL))
         alarm = col().apply { gravity = Gravity.CENTER; setBackgroundColor(C.ROSE); setPadding(dp(28), 0, dp(28), 0); isClickable = true; visibility = View.GONE
             addView(icon(R.drawable.ic_bell, C.NIGHT), lp(dp(96), dp(96)))

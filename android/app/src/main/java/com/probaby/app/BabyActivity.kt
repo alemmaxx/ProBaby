@@ -96,7 +96,7 @@ class BabyActivity : AppCompatActivity() {
     private fun bright(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
     private fun sleep() { dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
     private fun wake() { dim = false; dark.visibility = View.GONE; view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000); refresh() }
-    private fun stop() { ask(t("Hentikan telefon bayi?", "Stop the baby phone?"), t("Henti", "Stop")) { stopService(Intent(this, BabyService::class.java)); BabyService.inst = null; finish() } }
+    private fun stop() { ask(t("Hentikan telefon bayi?", "Stop the baby phone?"), t("Henti", "Stop")) { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
     override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
     override fun onStop() { super.onStop(); visible = false; BabyService.inst?.wantPreview = false }
     override fun onDestroy() { main.removeCallbacksAndMessages(null); BabyService.inst?.preview?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }

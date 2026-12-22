@@ -10,12 +10,14 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
+        if (intent.getBooleanExtra("home", false)) { intent.removeExtra("home"); draw(); return }
         // already running: go straight back to it
         if (BabyService.inst != null) { startActivity(Intent(this, BabyActivity::class.java)); return }
         if (ParentService.inst != null) { startActivity(Intent(this, ParentActivity::class.java)); return }
         draw()
     }
     override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; draw(); if (BabyService.inst == null && ParentService.inst == null) Update.check(this) { n -> fresh = n; if (!isFinishing) draw() } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i) }
     private var fresh: Update.New? = null; private var busy = false
 
     private fun draw() {

@@ -23,7 +23,7 @@ import java.net.Socket
 /* Runs on the parent's phone: plays the baby's sound and rings when something needs attention */
 class ParentService : Service() {
     companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
-    enum class Alarm { CRY, LOST, MIC, BATTERY, MY_BATTERY, TEST }
+    enum class Alarm { CRY, LOST, STOPPED, MIC, BATTERY, MY_BATTERY, TEST }
     enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA }
     private val main = Handler(Looper.getMainLooper())
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
@@ -112,9 +112,13 @@ class ParentService : Service() {
         if (prefs.data) tell(JSONObject().put("t", "data").put("on", true))
     }
     fun retry() { farFails = 0; nextFar = 0 }
+    /* swiped away: go on only while there is a baby phone to listen to. A lost line still counts until the parent has pressed OK. */
+    private var seenLost = false
+    override fun onTaskRemoved(i: Intent?) { if (!on && alarm == null && (!wasOn || seenLost)) stopSelf() }
+    fun halt() { tell(JSONObject().put("t", "bye")); main.postDelayed({ stopSelf() }, 500) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
-    private fun live() { on = true; wasOn = true; if (alarm == Alarm.LOST) ok(); quietUntil.remove(Alarm.LOST); status() }
+    private fun live() { on = true; wasOn = true; if (alarm == Alarm.LOST || alarm == Alarm.STOPPED) ok(); seenLost = false; quietUntil.remove(Alarm.LOST); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
@@ -123,7 +127,9 @@ class ParentService : Service() {
         on = false; status()
     }
     private fun msg(l: Line, j: JSONObject) {
-        if (link !== l || peer?.take(j) == true || j.optString("t") != "st") return
+        if (link !== l || peer?.take(j) == true) return
+        if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
+        if (j.optString("t") != "st") return
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
@@ -173,7 +179,8 @@ class ParentService : Service() {
     }
     fun ok() {
         val a = alarm ?: return
-        quietUntil[a] = SystemClock.elapsedRealtime() + when (a) { Alarm.CRY -> CRY_AGAIN_MS; Alarm.LOST, Alarm.MIC -> AGAIN_MS; Alarm.TEST -> 0; else -> 1_800_000L }
+        if (a == Alarm.LOST) seenLost = true
+        quietUntil[a] = SystemClock.elapsedRealtime() + when (a) { Alarm.CRY -> CRY_AGAIN_MS; Alarm.LOST, Alarm.MIC -> AGAIN_MS; Alarm.TEST, Alarm.STOPPED -> 0; else -> 1_800_000L }
         alarm = null; applySound(); Notes.hide(this, Notes.ALERT)
         try { player?.stop() } catch (e: Exception) {}; player?.release(); player = null
         try { @Suppress("DEPRECATION") getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) {}
@@ -181,6 +188,7 @@ class ParentService : Service() {
     }
     fun alarmText(a: Alarm) = when (a) {
         Alarm.CRY -> t("Bayi menangis", "Baby is crying"); Alarm.LOST -> t("Sambungan terputus", "Connection lost")
+        Alarm.STOPPED -> t("Telefon bayi ditutup", "Baby phone was stopped")
         Alarm.MIC -> t("Mikrofon bayi bermasalah", "Baby microphone problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
         Alarm.MY_BATTERY -> t("Bateri telefon ini lemah", "This phone's battery is low"); Alarm.TEST -> t("Ujian penggera", "Alarm test")
     }

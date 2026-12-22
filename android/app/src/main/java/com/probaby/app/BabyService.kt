@@ -65,6 +65,11 @@ class BabyService : Service() {
     /* Android may close us to free memory and start us again without the camera and microphone.
        It must never look as if it works while it cannot hear: ask for one tap instead (the parent phone rings meanwhile). */
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
+    /* swiped away: go on only if there is work (a parent connected this session, or recording) */
+    private var hadParent = false
+    override fun onTaskRemoved(i: Intent?) { if (up && clients.isEmpty() && !hadParent && prefs.rec == 0) stopSelf() }
+    /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
+    fun halt() { clients.keys.toList().forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
     private fun again() { Notes.show(this, Notes.AGAIN, Notes.again(this)); stopSelf() }
 
     /* listen for parent phones; start again when the WiFi changes */
@@ -108,7 +113,7 @@ class BabyService : Service() {
         if (inst !== this || l.closed) { l.close(); return }
         if (clients.size >= 4) { l.close(); return }
         if (clients.isEmpty()) { cry.reset(); val now = SystemClock.elapsedRealtime(); micSince = now; lastPcm = now; lastReal = now }
-        val c = Client(l); clients[l] = c; recording()   // the connection takes over the microphone
+        val c = Client(l); clients[l] = c; hadParent = true; recording()   // the connection takes over the microphone
         if (l is Link) c.peer = Peer(l, {}, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer() }
         onChange?.invoke()
     }
@@ -119,6 +124,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "bye" -> if (clients.size == 1) hadParent = false
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
             "zone" -> { prefs.zone = j.optString("z"); applyZone() }
             "data" -> if ((meet != null) != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }

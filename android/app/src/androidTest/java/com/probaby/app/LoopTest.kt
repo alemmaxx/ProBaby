@@ -110,8 +110,13 @@ class LoopTest {
         shot("8-datavideo")
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")
-        ui { c.stopService(Intent(c, ParentService::class.java)); c.stopService(Intent(c, BabyService::class.java)) }
-        Thread.sleep(2000); assertNull(ParentService.inst)
+        // swiped away while working: both go on
+        ui { ParentService.inst!!.onTaskRemoved(null); BabyService.inst!!.onTaskRemoved(null) }; Thread.sleep(1500); assertNotNull(ParentService.inst); assertNotNull(BabyService.inst)
+        // baby phone stopped on purpose: rings once, and after OK a swipe closes the parent phone too
+        ui { BabyService.inst!!.halt() }; until("told it was stopped", 10) { ParentService.inst!!.alarm == ParentService.Alarm.STOPPED }
+        ui { ParentService.inst!!.onTaskRemoved(null) }; Thread.sleep(800); assertNotNull(ParentService.inst)
+        ui { ParentService.inst!!.ok() }; Thread.sleep(16000); assertNull(ParentService.inst!!.alarm); assertNull(BabyService.inst)
+        ui { ParentService.inst!!.onTaskRemoved(null) }; until("closed", 5) { ParentService.inst == null }
     }
 }
 object LogicTone { fun cry(): ShortArray { var ph = 0.0; return ShortArray(48000 * 5) { val t = it / 48000.0; ph += 2 * Math.PI * 420 * (1 + 0.1 * Math.sin(5.6 * t)) / 48000; var v = 0.0; for (h in 1..6) v += Math.sin(ph * h) / h; (if (t % 1.5 < 1.0) 3500 * v else 0.0).toInt().toShort() } } }
