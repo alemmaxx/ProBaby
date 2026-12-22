@@ -24,7 +24,7 @@ import java.net.Socket
 class ParentService : Service() {
     companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
     enum class Alarm { CRY, LOST, STOPPED, MIC, BATTERY, MY_BATTERY, TEST }
-    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO }
+    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO, AWAY }
     private val main = Handler(Looper.getMainLooper())
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
     @Volatile private var run = true; @Volatile private var link: Line? = null; private var peer: Peer? = null
@@ -66,38 +66,46 @@ class ParentService : Service() {
         while (run) {
             val p = prefs.pair ?: break
             val ip = Net.wifiIp()
-            if (farOnly) {} else if (ip == null) trouble = Trouble.NO_WIFI else {
-                var s = dial(p.ip, p.port)
-                if (s == null && run) Net.find(this, p.id)?.let { (h, pt) -> s = dial(h, pt); if (s != null && (h != p.ip || pt != p.port) && prefs.pair?.id == p.id) prefs.pair = p.copy(ip = h, port = pt) }
-                val sock = s
-                if (sock != null) {
-                    trouble = Trouble.NONE
-                    val end = java.util.concurrent.CountDownLatch(1)
-                    val l = Link(sock, false, Wire.unb64(p.key), { l, _ -> main.post { opened(l) } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
-                    link = l; if (!run) l.close(); l.start(); end.await()
-                } else trouble = if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
+            val sock = if (ip == null) null else lan(p)
+            if (sock != null) {
+                trouble = Trouble.NONE; retry()
+                val end = java.util.concurrent.CountDownLatch(1)
+                val l = Link(sock, false, Wire.unb64(p.key), { l, _ -> main.post { opened(l) } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
+                link = l; if (!run) l.close(); l.start(); end.await()
+            } else if (run) {
+                val pro = Pro.ok(this)
+                trouble = if (prefs.data && pro) farTrouble else if (prefs.data) Trouble.PRO else if (ip == null) Trouble.NO_WIFI else if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
+                if (prefs.data && pro && Meet.ready(this) && SystemClock.elapsedRealtime() >= nextFar) far(p)
             }
-            val pro = Pro.ok(this); if (run && prefs.data && !pro) trouble = Trouble.PRO
-            if (run && prefs.data && pro && SystemClock.elapsedRealtime() >= nextFar) far(p)
             if (run) SystemClock.sleep(1500)
         }
     }
+    @Volatile private var farTrouble = Trouble.NONE
+    /* at home: the last known address, then by name */
+    private fun lan(p: Pair): Socket? {
+        if (farOnly) return null
+        if (p.ip != Net.NONE) dial(p.ip, p.port)?.let { return it }
+        if (!run) return null
+        val (h, pt) = Net.find(this, p.id) ?: return null; val s = dial(h, pt) ?: return null
+        if ((h != p.ip || pt != p.port) && prefs.pair?.id == p.id) prefs.pair = p.copy(ip = h, port = pt)
+        return s
+    }
     /* over the internet, until it breaks or the home WiFi is back */
     private fun far(p: Pair) {
-        val end = java.util.concurrent.CountDownLatch(1); val meet = Meet(this, p.key); var up = false
+        val end = java.util.concurrent.CountDownLatch(1); val meet = Meet(this, p.key); var up = false; var reply = false
         main.post {
             if (!run) { end.countDown(); return@post }
-            val f = Far({ tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
+            val f = Far({ tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; farTrouble = Trouble.NONE; if (!Pro.paid(this)) Pro.startTrial(this); if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
             link = f; pcNow = f.pc; val id = Wire.random(12)
-            f.offer { sdp -> meet.ask(id, sdp) { a -> f.accept(a) } }
+            f.offer { sdp -> meet.ask(id, sdp) { a -> reply = true; f.accept(a) } }
         }
-        while (!end.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+        while (!end.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
             if (!run) break
-            if (!farOnly && Net.wifiIp() != null) dial(p.ip, p.port)?.let { s -> try { s.close() } catch (e: Exception) {}; link?.close() }
+            if (Net.wifiIp() != null) lan(p)?.let { s -> try { s.close() } catch (e: Exception) {}; link?.close() }
         }
         main.post { meet.stop() }
         // each failure waits longer (15 s up to 5 min): saves battery, data and cost
-        if (up) { farFails = 0; nextFar = 0 } else if (run) { trouble = Trouble.DATA; nextFar = SystemClock.elapsedRealtime() + minOf(300_000L, 15_000L shl minOf(farFails++, 5)) }
+        if (up) { farFails = 0; nextFar = 0 } else if (run) { farTrouble = if (reply) Trouble.DATA else Trouble.AWAY; trouble = farTrouble; nextFar = SystemClock.elapsedRealtime() + minOf(300_000L, 15_000L shl minOf(farFails++, 5)) }
     }
     private fun dial(ip: String, port: Int): Socket? { val s = Socket(); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
 
@@ -115,10 +123,11 @@ class ParentService : Service() {
         tell(JSONObject().put("t", "sens").put("v", prefs.sens)); tell(JSONObject().put("t", "video").put("on", watching))
         if (prefs.data) tell(JSONObject().put("t", "data").put("on", true))
     }
-    fun retry() { farFails = 0; nextFar = 0 }
+    fun retry() { farFails = 0; nextFar = 0; farTrouble = Trouble.NONE }
     /* swiped away: go on only while there is a baby phone to listen to. A lost line still counts until the parent has pressed OK. */
     private var seenLost = false
     override fun onTaskRemoved(i: Intent?) { if (!on && alarm == null && (!wasOn || seenLost)) stopSelf() }
+    val busy get() = on || wasOn || alarm != null
     fun halt() { tell(JSONObject().put("t", "bye")); main.postDelayed({ stopSelf() }, 500) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
@@ -148,7 +157,7 @@ class ParentService : Service() {
     private val tick = object : Runnable { override fun run() {
         if (!run) return
         if (++beats % 2 == 0) tell(JSONObject().put("t", "ping"))
-        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService)) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
+        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService) && Net.wifiIp() == null) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
         onChange?.invoke(); main.postDelayed(this, 1000)
     } }

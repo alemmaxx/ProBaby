@@ -31,7 +31,7 @@ class RecActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Lang.en = Prefs(this).en
         root = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(16), dp(18), 0) }
-        r.addView(txt(t("Rakaman", "Recordings"), 24, C.CREAM, true))
+        r.addView(titleBar(t("Rakaman", "Recordings")))
         r.addView(txt(t("Penggera: suara bayi sahaja", "Alarm: baby's voice only"), 14, C.SOFT), lp(FILL, WRAP, t = dp(2), b = dp(12)))
         modes = row(); r.addView(modes, lp(FILL, WRAP)); sizes = row(); r.addView(sizes, lp(FILL, WRAP, t = dp(8)))
         zone = txt(t("Pilih kawasan katil", "Choose the bed area"), 15, C.LAMP, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD, 14); minHeight = dp(48); setOnClickListener { startActivity(Intent(this@RecActivity, ParentActivity::class.java).putExtra("zone", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }

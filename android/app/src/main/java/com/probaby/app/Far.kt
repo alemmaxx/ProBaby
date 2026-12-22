@@ -23,7 +23,10 @@ interface Line { val closed: Boolean; fun send(j: JSONObject); fun close() }
 /* The meeting place on the internet. It only carries two short notes per connection, both locked with
    the QR key; picture and sound never pass through it. The room name cannot be guessed. */
 class Meet(c: Context, private val key: String) {
-    companion object { @Volatile var testHost: String? = null; private var db: FirebaseFirestore? = null
+    companion object { @Volatile var testHost: String? = null
+        /* a test build never touches the real meeting place */
+        fun ready(c: Context) = testHost != null || c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0
+        private var db: FirebaseFirestore? = null
         @Synchronized private fun open(c: Context): FirebaseFirestore = db ?: run {
             val app = FirebaseApp.getApps(c).firstOrNull { it.name == "meet" } ?: FirebaseApp.initializeApp(c.applicationContext, FirebaseOptions.Builder()
                 .setProjectId("kukusanmy").setApplicationId("1:710803283811:web:4ceb3dbabf376b7a39fd56").setApiKey("AIzaSyDIncQ3Nt6v6_WbMCs42t81DZVg6f35Hwc").build(), "meet")   // public by design; the rules protect the data

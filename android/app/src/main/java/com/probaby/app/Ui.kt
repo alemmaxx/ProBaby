@@ -94,3 +94,8 @@ fun Activity.stayAwake() {
 
 /* straight to the plan page: pay or type a promo code */
 fun Activity.planChip() = txt(if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else t("★ Plan", "★ Plan"), 14, C.NIGHT, true).apply { background = tapBox(C.LAMP, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = "Plan"; setOnClickListener { startActivity(android.content.Intent(this@planChip, ProActivity::class.java)) } }
+
+fun Activity.backArrow(on: () -> Unit) = icon(R.drawable.ic_back).apply { background = tapBox(C.CARD, 14); setPadding(dp(11), dp(11), dp(11), dp(11)); contentDescription = t("Kembali", "Back"); layoutParams = lp(dp(46), dp(46), r = dp(12)); setOnClickListener { on() } }
+fun Activity.titleBar(s: String) = row().apply { addView(backArrow { finish() }); addView(txt(s, 24, C.CREAM, true)) }
+/* the start page, while the camera or the listening goes on */
+fun Activity.goHome() { startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() }

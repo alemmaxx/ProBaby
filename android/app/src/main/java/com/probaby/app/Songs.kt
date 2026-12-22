@@ -59,14 +59,14 @@ class SongsActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en
         list = col(); info = txt("", 14, C.SOFT)
         setContentView(col().apply { background = Sky(context, false); setPadding(dp(18), dp(16), dp(18), dp(16))
-            addView(txt(t("Lagu saya", "My songs"), 24, C.CREAM, true)); addView(txt(t("Disimpan dalam telefon bayi", "Kept on the baby phone"), 14, C.SOFT)); addView(info, lp(FILL, WRAP, t = dp(12), b = dp(8)))
+            addView(titleBar(t("Lagu saya", "My songs"))); addView(txt(t("Disimpan dalam telefon bayi", "Kept on the baby phone"), 14, C.SOFT), lp(FILL, WRAP, t = dp(8))); addView(info, lp(FILL, WRAP, t = dp(12), b = dp(8)))
             addView(ScrollView(context).apply { addView(list) }, lp(FILL, 0, 1f))
             addView(txt(t("Lagu bersuara boleh cetus penggera", "Songs with singing may set off the alarm"), 13, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8), b = dp(10)))
             addView(big(t("+ Tambah lagu", "+ Add song"), C.LAMP, C.NIGHT) { add() }, lp(FILL, WRAP)) }) }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
     private fun add() { if (up != null) return
-        if (link == null) { say(if (Prefs(this).pair == null) t("Tambah kamera dulu", "Add a camera first") else t("Sambung WiFi rumah dulu", "Use home WiFi first")); return }
+        if (link == null) { say(if (Prefs(this).pair == null) t("Tambah kamera dulu", "Add a camera first") else t("WiFi rumah sahaja", "Home WiFi only")); return }
         testPick?.let { load(Uri.fromFile(it)); return }
         try { pick.launch(arrayOf("audio/*")) } catch (e: Exception) { say(t("Gagal", "Failed")) } }
     /* copy it first: the song may be in an online folder */

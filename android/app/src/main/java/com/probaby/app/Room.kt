@@ -131,7 +131,7 @@ class LogActivity : androidx.appcompat.app.AppCompatActivity() {
     override fun onCreate(b: android.os.Bundle?) {
         super.onCreate(b); Lang.en = Prefs(this).en
         list = col(); setContentView(col().apply { setPadding(dp(18), dp(16), dp(18), 0)
-            addView(txt(t("Log tangisan", "Cry log"), 24, C.CREAM, true), lp(FILL, WRAP, b = dp(12))); addView(android.widget.ScrollView(context).apply { addView(list) }, lp(FILL, 0, 1f)) })
+            addView(titleBar(t("Log tangisan", "Cry log")), lp(FILL, WRAP, b = dp(12))); addView(android.widget.ScrollView(context).apply { addView(list) }, lp(FILL, 0, 1f)) })
         list.post(poll)
     }
     private val poll = object : Runnable { override fun run() { if (isDestroyed) return; ParentService.inst?.askLog(); draw(); list.postDelayed(this, 1500) } }

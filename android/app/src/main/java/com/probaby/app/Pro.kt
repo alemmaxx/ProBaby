@@ -32,7 +32,7 @@ object Pro {
     fun started(c: Context) = p(c).getLong("trial", 0) != 0L
     fun startTrial(c: Context) { if (!started(c)) p(c).edit().putLong("trial", System.currentTimeMillis()).apply() }
     fun daysLeft(c: Context): Int { val t = p(c).getLong("trial", 0); if (t == 0L) return DAYS; val ms = t + DAYS * 86_400_000L - System.currentTimeMillis(); return if (ms <= 0) 0 else ((ms + 86_399_999L) / 86_400_000L).toInt().coerceAtMost(DAYS) }
-    fun ok(c: Context) = paid(c) || (started(c) && daysLeft(c) > 0)
+    fun ok(c: Context) = paid(c) || daysLeft(c) > 0
     fun testTrial(c: Context, at: Long) { p(c).edit().clear().putLong("trial", at).commit() }
     private fun dev(c: Context) = p(c).getString("dev", null) ?: Wire.random(12).also { p(c).edit().putString("dev", it).apply() }
 
@@ -62,13 +62,17 @@ class ProActivity : AppCompatActivity() {
     private fun say(s: String) { note?.text = s }
     private fun draw() {
         body.removeAllViews(); val paid = Pro.paid(this)
+        body.addView(backArrow { finish() })
         body.addView(icon(R.drawable.ic_fg).apply { imageTintList = null }, lp(dp(110), dp(110)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         body.addView(txt("ProBaby Pro", 28, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         if (paid) {
             body.addView(txt(t("Pro aktif", "Pro is active"), 18, C.MINT, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8)))
+            // a bought code is needed for the other phones; a promo code is not shown
+            if (Pro.code(this).startsWith("PB-")) {
             body.addView(txt(Pro.code(this), 20, C.LAMP, true).apply { gravity = Gravity.CENTER; background = tapBox(C.CARD, 18); setPadding(0, dp(18), 0, dp(18)); setOnClickListener {
                 getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("ProBaby", text)); Toast.makeText(context, t("Disalin", "Copied"), Toast.LENGTH_SHORT).show() } }, lp(FILL, WRAP, t = dp(24)))
-            if (Pro.code(this).startsWith("PB-")) body.addView(txt(t("Simpan kod · 3 telefon", "Keep this code · 3 phones"), 14, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8)))
+            body.addView(txt(t("Simpan kod · 3 telefon", "Keep this code · 3 phones"), 14, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(8)))
+            }
             return
         }
         body.addView(txt(t("Dengar bayi di luar rumah", "Hear your baby away from home"), 16, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(4)))

@@ -45,7 +45,10 @@ class BabyService : Service() {
     var onChange: (() -> Unit)? = null
 
     val parents get() = clients.size
-    fun qr(): String? { val ip = Net.wifiIp() ?: return null; if (port == 0) return null; return Pair(prefs.babyId, prefs.babyKey, ip, port).text() }
+    /* always a QR: with WiFi it holds the address at home, without it the phones meet over the internet */
+    fun qr(): String { val ip = if (port == 0) null else Net.wifiIp(); return Pair(prefs.babyId, prefs.babyKey, ip ?: Net.NONE, if (ip == null) PORT else port).text() }
+    /* a new QR: every phone that had the old one is locked out */
+    fun renew() { prefs.newBaby(); clients.keys.toList().forEach { it.close() }; try { server?.close() } catch (e: Exception) {}; server = null; servedIp = null; hadParent = false; serve(); meeting(); onChange?.invoke() }
 
     override fun onBind(i: Intent?): IBinder? = null
     override fun onCreate() {
@@ -74,7 +77,7 @@ class BabyService : Service() {
        It must never look as if it works while it cannot hear: ask for one tap instead (the parent phone rings meanwhile). */
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
     /* swiped away: go on only if there is work (a parent connected this session, or recording) */
-    private var hadParent = false
+    private var hadParent = false; val busy get() = clients.isNotEmpty() || hadParent || prefs.rec > 0
     override fun onTaskRemoved(i: Intent?) { if (up && clients.isEmpty() && !hadParent && prefs.rec == 0) stopSelf() }
     /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
     fun halt() { clients.keys.toList().forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
@@ -106,10 +109,10 @@ class BabyService : Service() {
         }, "pb-serve").apply { isDaemon = true; start() }
     }
 
-    /* wait for the parent on the internet too, if the parent switched data on */
+    /* wait for the parent on the internet too */
     private fun meeting() {
         meet?.stop(); meet = null
-        if (inst !== this || !prefs.data) return
+        if (inst !== this || !Meet.ready(this)) return
         meet = Meet(this, prefs.babyKey).also { m -> m.listen { id, sdp ->
             if (inst !== this || calls.size >= 4) return@listen
             val f = Far({}, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
@@ -140,7 +143,6 @@ class BabyService : Service() {
             "sound" -> { val f = songs.file(j.optString("n")); val k = j.optInt("k").let { if (it == 5 && f == null) 0 else it.coerceIn(0, 5) }; cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); if (k == 5) sound.play(f!!, j.optInt("m")) else sound.play(k, j.optInt("m")) }
             "log" -> l.send(JSONObject().put("t", "log").put("a", log.json()))
             "zone" -> { prefs.zone = j.optString("z"); applyZone() }
-            "data" -> if ((meet != null) != j.optBoolean("on")) { prefs.data = j.optBoolean("on"); meeting() }
             "sens" -> cry.setSensitivity(j.optInt("v", 1))
         }
     }

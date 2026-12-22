@@ -42,11 +42,20 @@ class LoopTest {
         go(BabyActivity::class.java)
         until("baby service", 15) { BabyService.inst != null }
         BabyService.inst!!.checkSilence = false
-        until("wifi address", 40) { BabyService.inst!!.qr() != null }
+        until("wifi address", 40) { !BabyService.inst!!.qr().contains("|0.0.0.0|") }
         Thread.sleep(2500); shot("3-baby")
-        sh("svc wifi disable"); until("says no wifi", 20) { find(ins.uiAutomation.rootInActiveWindow, "Buka WiFi") }; shot("3b-nowifi")
-        sh("svc wifi enable"); until("qr comes back by itself", 60) { BabyService.inst!!.qr() != null && !find(ins.uiAutomation.rootInActiveWindow, "Buka WiFi") }; Thread.sleep(2000)
-        Prefs(c).pair = Pair.parse(BabyService.inst!!.qr()!!)!!
+        // no WiFi, only mobile data: the QR is there at once, and it is enough to connect
+        sh("svc wifi disable"); until("data QR", 20) { BabyService.inst!!.qr().contains("|0.0.0.0|") && find(ins.uiAutomation.rootInActiveWindow, "Sedia · Data") }; shot("3b-data")
+        Prefs(c).pair = Pair.parse(BabyService.inst!!.qr())!!; assertFalse(Pro.started(c)); go(ParentActivity::class.java)
+        until("connected with data on both phones", 70) { ParentService.inst?.let { it.on && it.isFar } == true }; assertTrue("free days start now", Pro.started(c)); assertFalse(ParentService.inst!!.watching)
+        // the back arrow keeps listening
+        tap("Kembali"); Thread.sleep(1500); assertTrue(find(ins.uiAutomation.rootInActiveWindow, "Telefon ini untuk?")); assertTrue(ParentService.inst!!.on); shot("3c-home")
+        // home WiFi is back: changes over by itself, and the saved address is learned
+        sh("svc wifi enable"); until("over to WiFi", 90) { ParentService.inst!!.let { it.on && !it.isFar } }; assertFalse(Prefs(c).pair!!.ip == Net.NONE)
+        // a new QR locks the old phone out
+        val oldKey = Prefs(c).pair!!; ui { BabyService.inst!!.renew() }; Thread.sleep(6000); assertFalse(ParentService.inst!!.on); assertFalse(Finder.wifi(c, oldKey)); assertFalse(BabyService.inst!!.qr().contains(oldKey.key))
+        ui { ParentService.inst!!.ok(); c.stopService(Intent(c, ParentService::class.java)) }; ui { Prefs(c).forget(oldKey.id) }; Thread.sleep(1500); go(BabyActivity::class.java); Thread.sleep(1500)
+        Prefs(c).pair = Pair.parse(BabyService.inst!!.qr())!!
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         until("connected", 30) { ParentService.inst?.on == true }
         until("video frames", 25) { ParentService.inst!!.video.frames > 20 }
@@ -162,7 +171,7 @@ class LoopTest {
         Thread.sleep(8000); assertFalse("not paid yet", Pro.paid(c))
         // a forged "I paid" callback changes nothing
         try { web(Pro.base + "pb_callback?order_id=" + Pro.waiting(c) + "&status_id=1") } catch (e: Exception) {}; Thread.sleep(6000); assertFalse("forged", Pro.paid(c))
-        web("http://10.0.2.2:8091/pay"); until("Pro active", 30) { Pro.paid(c) }; assertTrue(Pro.code(c).startsWith("PB-")); Thread.sleep(1000); shot("18-pro-on")
+        web("http://10.0.2.2:8091/pay"); until("Pro active", 30) { Pro.paid(c) }; assertTrue(Pro.code(c).startsWith("PB-")); Thread.sleep(1000); assertTrue(find(ins.uiAutomation.rootInActiveWindow, Pro.code(c))); shot("18-pro-on")
         // other phones: 3 in all, the 4th is refused, a made-up code too
         fun ask(code: String, dev: String): String { val h = java.net.URL(Pro.base + "pb_check").openConnection() as java.net.HttpURLConnection; h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "application/json"); h.outputStream.use { it.write("{\"code\":\"$code\",\"dev\":\"$dev\"}".toByteArray()) }; return org.json.JSONObject(h.inputStream.readBytes().decodeToString()).getString("status") }
         assertEquals("paid", ask(Pro.code(c), "phone-two-2")); assertEquals("paid", ask(Pro.code(c), "phone-three")); assertEquals("full", ask(Pro.code(c), "phone-four4")); assertEquals("paid", ask(Pro.code(c), "phone-two-2")); assertEquals("none", ask("PB-AAAA-AAAA-AAAA", "phone-two-2"))

@@ -20,6 +20,8 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i) }
     private var fresh: Update.New? = null; private var busy = false
 
+    /* one job at a time: a running page is opened again instead of starting the other */
+    private fun page(a: Class<*>) = startActivity(Intent(this, if (BabyService.inst != null) BabyActivity::class.java else if (ParentService.inst != null) ParentActivity::class.java else a))
     private fun draw() {
         val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
         r.background = Sky(this, true); window.statusBarColor = Sky.TOP; window.navigationBarColor = Sky.CLOUD
@@ -30,9 +32,9 @@ class MainActivity : AppCompatActivity() {
         r.addView(txt("ProBaby", 34, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         r.addView(txt(t("Telefon ini untuk?", "This phone is for?"), 16, C.CREAM).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         r.addView(View(this), lp(1, 0, 0.5f))
-        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { startActivity(Intent(this, BabyActivity::class.java)) }, lp(FILL, WRAP))
-        r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { startActivity(Intent(this, ParentActivity::class.java)) }, lp(FILL, WRAP, t = dp(14)))
-        fresh?.let { n ->
+        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { page(BabyActivity::class.java) }, lp(FILL, WRAP))
+        r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { page(ParentActivity::class.java) }, lp(FILL, WRAP, t = dp(14)))
+        if (BabyService.inst == null && ParentService.inst == null) fresh?.let { n ->
             lateinit var b: android.widget.TextView
             b = big(t("Kemas kini", "Update") + " (${n.mb} MB)", C.MINT, C.NIGHT) { if (!busy) { busy = true
                 Update.get(this, n, { p -> b.text = t("Memuat turun…", "Downloading…") + " $p%" }, { ok -> busy = false; b.text = if (ok) t("Tekan Install", "Tap Install") else t("Gagal · Cuba lagi", "Failed · Try again") }) } }

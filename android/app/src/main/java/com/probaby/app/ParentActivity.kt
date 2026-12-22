@@ -43,7 +43,7 @@ class ParentActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); prefs = Prefs(this); Lang.en = prefs.en
         if (empty) { build(); built = true } else begin(false)
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else if (built && !empty) moveTaskToBack(true) else finish() } })
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else leave() } })
     }
     private fun scanNow() = scan.launch(ScanOptions().setCaptureActivity(ScanActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true).setPrompt(t("Imbas QR telefon bayi", "Scan baby phone QR")))
 
@@ -58,9 +58,11 @@ class ParentActivity : AppCompatActivity() {
         if (!built) build()
         built = true
     }
+    /* listening goes on; if nothing ever connected, stop looking */
+    private fun leave() { val s = ParentService.inst; if (s != null && !s.busy) stopService(Intent(this, ParentService::class.java)); goHome() }
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
-        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
+        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(backArrow { leave() }); top.addView(status, lp(0, WRAP, 1f)); top.addView(bat); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
@@ -154,11 +156,9 @@ class ParentActivity : AppCompatActivity() {
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
             item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
             item("Data", st(prefs.data)) {
-                if (prefs.data) { s?.data(false); moreSheet() }
-                else if (empty) ready {}
-                else if (s?.on != true) Toast.makeText(context, t("Sambung WiFi rumah dulu", "Use home WiFi first"), Toast.LENGTH_LONG).show()
-                else if (Pro.started(context) && !Pro.ok(context)) { close(); startActivity(Intent(context, ProActivity::class.java)) }
-                else ask(if (Pro.ok(context)) t("Guna data di luar rumah?", "Use data away from home?") else t("Cuba percuma 3 hari?", "Try free for 3 days?"), t("Hidupkan", "Turn on")) { if (!Pro.paid(this@ParentActivity)) Pro.startTrial(this@ParentActivity); s.data(true); moreSheet() } }
+                if (prefs.data) { if (s != null) s.data(false) else prefs.data = false; moreSheet() }
+                else if (!Pro.ok(context)) { close(); startActivity(Intent(context, ProActivity::class.java)) }
+                else { if (s != null) s.data(true) else prefs.data = true; moreSheet() } }
             item("Pro", if (Pro.paid(context)) t("Aktif", "Active") else "RM${Pro.PRICE}") { close(); startActivity(Intent(context, ProActivity::class.java)) }
             item(t("Uji penggera", "Test alarm"), "") { if (s == null) ready {} else { close(); s.ring(ParentService.Alarm.TEST) } }
             item(t("Kamera bayi", "Baby cameras"), "") { camSheet() }
@@ -212,7 +212,8 @@ class ParentActivity : AppCompatActivity() {
             s.on -> t("Membuka video…", "Opening video…")
             else -> when (s.trouble) {
                 ParentService.Trouble.PRO -> t("Data perlu Pro", "Data needs Pro")
-                ParentService.Trouble.DATA -> t("Data tidak disokong\nGuna WiFi sama", "Data not supported\nUse the same WiFi")
+                ParentService.Trouble.DATA -> t("Rangkaian menyekat data\nCuba WiFi atau telco lain", "The network blocks data\nTry WiFi or another telco")
+                ParentService.Trouble.AWAY -> t("Telefon bayi tiada\nBuka ProBaby di telefon bayi", "Baby phone not found\nOpen ProBaby on the baby phone")
                 ParentService.Trouble.NO_WIFI -> t("Sambung WiFi dulu", "Connect to WiFi first")
                 ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tiada\nGuna WiFi sama", "Baby phone not found\nUse the same WiFi")
                 ParentService.Trouble.BLOCKED -> t("Buka ProBaby di telefon bayi\nMasih gagal? Cuba WiFi lain", "Open ProBaby on baby phone\nStill failing? Try another WiFi")

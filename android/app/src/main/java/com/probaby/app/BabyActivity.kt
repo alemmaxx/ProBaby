@@ -27,7 +27,7 @@ class BabyActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
-    private lateinit var qrBox: LinearLayout; private lateinit var noWifi: View
+    private lateinit var qrBox: LinearLayout
     private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
     private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (granted()) begin() else denied() }
@@ -37,7 +37,7 @@ class BabyActivity : AppCompatActivity() {
         super.onCreate(b); Lang.en = Prefs(this).en
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (granted()) begin() else ask.launch(if (Build.VERSION.SDK_INT >= 33) need + Manifest.permission.POST_NOTIFICATIONS else need)
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (dim) wake() else stop() } })
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (dim) wake() else leave() } })
     }
     private fun denied() = setContentView(col().apply {
         gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), 0)
@@ -53,7 +53,7 @@ class BabyActivity : AppCompatActivity() {
     }
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
-        status = txt("", 19, C.CREAM, true); r.addView(status)
+        status = txt("", 19, C.CREAM, true); r.addView(row().apply { addView(backArrow { leave() }); addView(status, lp(0, WRAP, 1f)) })
         hint = txt("", 14, C.SOFT); r.addView(hint, lp(FILL, WRAP, t = dp(2)))
         val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }
         r.addView(stage, lp(FILL, 0, 1f, t = dp(12), b = dp(12)))
@@ -62,12 +62,8 @@ class BabyActivity : AppCompatActivity() {
         stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         qr = ImageView(this)
         qrBox = col().apply { gravity = Gravity.CENTER; background = box(Color.WHITE, 20); setPadding(dp(8), dp(8), dp(8), dp(12))
-            addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas di main phone", "Scan on parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER }) }
-        noWifi = col().apply { gravity = Gravity.CENTER; background = box(0xFF252B52.toInt(), 22); setPadding(dp(26), 0, dp(26), 0); visibility = View.GONE; isClickable = true
-            addView(txt(t("Tiada WiFi", "No WiFi"), 26, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
-            addView(txt(t("QR keluar bila WiFi hidup", "The QR shows when WiFi is on"), 16, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
-            addView(big(t("Buka WiFi", "Open WiFi"), C.LAMP, C.NIGHT) { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (e: Exception) {} }, lp(FILL, WRAP, t = dp(20))) }
-        stage.addView(noWifi, FrameLayout.LayoutParams(FILL, FILL))
+            addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas di main phone", "Scan on parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER })
+            addView(txt(t("Tukar QR", "New QR"), 13, 0xFF5A648A.toInt(), true).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(8), dp(16), dp(4)); setOnClickListener { ask(t("Tukar QR? Telefon lama perlu imbas semula", "New QR? Old phones must scan again"), t("Tukar", "Change")) { BabyService.inst?.renew(); refresh() } } }) }
         stage.addView(qrBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         val bar = row(); fun add(v: View) = bar.addView(v, lp(0, WRAP, 1f, l = dp(4), r = dp(4)))
         add(IconBtn(this, R.drawable.ic_flip, t("Kamera", "Camera")) { BabyService.inst?.flip() })
@@ -84,24 +80,25 @@ class BabyActivity : AppCompatActivity() {
         val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); return }
         s.preview.to = view; if (s.wantPreview == dim || !visible) s.wantPreview = visible && !dim
         if (front != s.mirrored) { front = s.mirrored; view?.setMirror(front) }
-        val code = s.qr(); val n = s.parents
+        val code = s.qr(); val n = s.parents; val kind = Net.kind(this)
         if (n > had) { showQr = false; main.postDelayed(auto, 30_000) } else if (n == 0 && had > 0) { showQr = true }
         had = n
-        status.text = when { code == null -> t("Sambung WiFi dulu", "Connect to WiFi first"); n > 0 -> t("Bersambung", "Connected") + " · $n"; else -> t("Sedia untuk disambung", "Ready to connect") }
-        status.setTextColor(if (code == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
+        status.text = when { kind == null -> t("Tiada internet", "No internet"); n > 0 -> t("Bersambung", "Connected") + " · $n"; else -> t("Sedia", "Ready") + " · $kind" }
+        status.setTextColor(if (kind == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
         if (s.recState == "WRITING") status.append(t(" · Merakam", " · Recording"))
         val (b, ch) = battery(this)
         hint.text = if (!ch) t("Bateri $b% · Cas", "Battery $b% · Charge") else if (n > 0 && android.os.SystemClock.elapsedRealtime() / 6000 % 2 == 0L) t("App boleh ditutup", "App can be closed") else t("Jauhkan wayar dari bayi", "Keep cable away from baby")
         hint.setTextColor(if (!ch) C.LAMP else C.SOFT)
-        if (code != null && code != shown) { shown = code; qr.setImageBitmap(qrImage(code, dp(230))) }
-        noWifi.visibility = if (code == null && n == 0) View.VISIBLE else View.GONE
-        qrBox.visibility = if (showQr && code != null) View.VISIBLE else View.GONE; qrBtn.set(showQr)
+        if (code != shown) { shown = code; qr.setImageBitmap(qrImage(code, dp(230))) }
+        qrBox.visibility = if (showQr) View.VISIBLE else View.GONE; qrBtn.set(showQr)
     }
     private var visible = false
     private val auto = Runnable { if (had > 0 && !showQr) sleep() }
     private fun bright(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
     private fun sleep() { dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
     private fun wake() { dim = false; dark.visibility = View.GONE; view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000); refresh() }
+    /* a camera that is in use keeps running; one that nobody used is switched off */
+    private fun leave() { val s = BabyService.inst; if (s != null && !s.busy) { main.removeCallbacks(poll); stopService(Intent(this, BabyService::class.java)) }; goHome() }
     private fun stop() { ask(t("Henti kamera?", "Stop camera?"), t("Henti", "Stop")) { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
     override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
     override fun onStop() { super.onStop(); visible = false; BabyService.inst?.wantPreview = false }

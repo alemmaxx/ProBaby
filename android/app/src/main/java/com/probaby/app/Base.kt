@@ -25,6 +25,7 @@ class Prefs(c: Context) {
     var en get() = p.getBoolean("en", false); set(v) { p.edit().putBoolean("en", v).apply(); Lang.en = v }
     /* baby phone: its own name and key */
     val babyId: String get() = p.getString("id", null) ?: Wire.random(6).also { p.edit().putString("id", it).apply() }
+    fun newBaby() { p.edit().remove("id").remove("key").apply() }
     val babyKey: String get() = p.getString("key", null) ?: Wire.random(16).also { p.edit().putString("key", it).apply() }
     var front get() = p.getBoolean("front", false); set(v) { p.edit().putBoolean("front", v).apply() }
     /* parent phone: the baby phone it is paired with */
@@ -41,7 +42,7 @@ class Prefs(c: Context) {
     @Synchronized fun name(id: String, n: String, typed: Boolean) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; val x = n.trim().take(24); if (x.isEmpty() || (!typed && o.optBoolean("c")) || (o.optString("n") == x && o.optBoolean("c") == typed)) return; o.put("n", x).put("c", typed); save(l) }
     @Synchronized fun forget(id: String) { save(all().filter { idOf(it) != id }); if (pair?.id == id) pair = null }
     /* also connect over the internet when away from home */
-    var data get() = p.getBoolean("data", false); set(v) { p.edit().putBoolean("data", v).apply() }
+    var data get() = p.getBoolean("data", true); set(v) { p.edit().putBoolean("data", v).apply() }
     /* baby phone: recording. 0 off, 1 sound, 2 sound + movement, 3 always */
     var rec get() = p.getInt("rec", 0); set(v) { p.edit().putInt("rec", v.coerceIn(0, 3)).apply() }
     var recGb get() = p.getInt("recGb", 5); set(v) { p.edit().putInt("recGb", v.coerceIn(1, 50)).apply() }
@@ -68,8 +69,10 @@ data class Pair(val id: String, val key: String, val ip: String, val port: Int) 
     }
 }
 
-/* Home WiFi only: mobile data is never used */
 object Net {
+    const val NONE = "0.0.0.0"   // in the QR: this baby phone has no WiFi, meet over the internet
+    /* "WiFi", "Data" or null */
+    fun kind(c: Context): String? = if (wifiIp() != null) "WiFi" else { val m = c.getSystemService(ConnectivityManager::class.java); if (m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) "Data" else null }
     fun wifiIp(): String? = try {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback && Regex("^(wlan|swlan|wifi|ap|softap).*").matches(it.name) }

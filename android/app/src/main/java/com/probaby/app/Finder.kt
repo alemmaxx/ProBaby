@@ -30,11 +30,12 @@ class Finder(c: Context, private val changed: () -> Unit) {
         }
         fun wifi(c: Context, p: Pair): Boolean {
             if (Net.wifiIp() == null) return false
-            if (hello(p.ip, p.port, p.key)) return true
+            if (p.ip != Net.NONE && hello(p.ip, p.port, p.key)) return true
             val (ip, port) = Net.find(c, p.id) ?: return false
             return hello(ip, port, p.key)
         }
         fun data(c: Context, p: Pair): Boolean {
+            if (!Meet.ready(c)) return false
             val w = CountDownLatch(1); var ok = false; val h = Handler(Looper.getMainLooper()); var m: Meet? = null
             h.post { try { m = Meet(c, p.key).also { it.ping { ok = true; w.countDown() } } } catch (e: Exception) { w.countDown() } }
             w.await(8, TimeUnit.SECONDS); h.post { m?.stop() }; return ok
