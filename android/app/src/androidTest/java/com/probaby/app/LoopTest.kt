@@ -132,7 +132,7 @@ class LoopTest {
         say(true); until("speaking", 5) { ParentService.inst!!.speaking && BabyService.inst!!.talking }; shot("13b-lock"); say(false); say(false); until("listening again", 8) { !ParentService.inst!!.speaking && !BabyService.inst!!.talking }; assertTrue(ParentService.inst!!.locked)
         tap("Tamat"); until("unlocked", 5) { !ParentService.inst!!.talking }
         // tap on the picture: a square here, focus on the baby phone
-        val f0 = Light.focused; sh("input tap 540 1000"); Thread.sleep(700); shot("13d-focus"); until("focus on the baby phone", 6) { Light.focused > f0 && Light.at != null }; android.util.Log.i("pb", "focus " + Light.at!!.joinToString()); assertTrue(Light.at!!.all { it in 0.2f..0.8f })
+        val foc0 = Light.focused; sh("input tap 540 1000"); Thread.sleep(700); shot("13d-focus"); until("focus on the baby phone", 6) { Light.focused > foc0 && Light.at != null }; android.util.Log.i("pb", "focus " + Light.at!!.joinToString()); assertTrue(Light.at!!.all { it in 0.2f..0.8f })
         ui { ParentService.inst!!.autoFocus() }; until("auto focus", 5) { Light.at == null }
         assertEquals(0.5f, Light.spot(0.5f, 0.5f, 90, 4f / 3, 16f / 9).first, 0.001f); Light.spot(0f, 0f, 90, 4f / 3, 16f / 9).let { assertEquals(0f, it.first, 0.001f); assertEquals(0.875f, it.second, 0.001f) }
         // picture quality really arrives, and the whole-screen view
