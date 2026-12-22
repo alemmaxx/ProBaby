@@ -66,13 +66,13 @@ class Meet(c: Context, private val key: String) {
 }
 
 /* Picture, sound and commands straight between the phones over the internet. Use on the main thread. */
-class Far(private val onTrack: (MediaStreamTrack) -> Unit, private val onReady: (Far) -> Unit, private val onMsg: (Far, JSONObject) -> Unit, private val onEnd: (Far) -> Unit) : Line {
+class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, private val onReady: (Far) -> Unit, private val onMsg: (Far, JSONObject) -> Unit, private val onEnd: (Far) -> Unit) : Line {
     private val main = Handler(Looper.getMainLooper())
     @Volatile override var closed = false; private set
     private var dc: DataChannel? = null; private var ready = false; private var heard = SystemClock.elapsedRealtime(); private var gathered: (() -> Unit)? = null
     private val cfg = PeerConnection.RTCConfiguration(listOf("stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478").map { PeerConnection.IceServer.builder(it).createIceServer() })
         .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
-    val pc: PeerConnection = Rtc.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
+    val pc: PeerConnection = engine.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
         override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
         override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) { if (s == PeerConnection.IceConnectionState.FAILED) main.post { close() } }
         override fun onIceConnectionReceivingChange(b: Boolean) {}
@@ -114,10 +114,6 @@ class Far(private val onTrack: (MediaStreamTrack) -> Unit, private val onReady: 
         override fun onSetFailure(e: String?) { main.post { close() } }
     }, SessionDescription(SessionDescription.Type.OFFER, sdp))
 
-    /* small picture, to save mobile data */
-    private fun thrifty() = pc.senders.forEach { s -> if (s.track()?.kind() == "video") try {
-        val p = s.parameters; p.encodings.forEach { it.maxBitrateBps = 500_000; it.scaleResolutionDownBy = 2.0 }; s.parameters = p } catch (e: Exception) {} }
-
     private fun channel(d: DataChannel) {
         if (closed) return
         dc = d
@@ -134,7 +130,7 @@ class Far(private val onTrack: (MediaStreamTrack) -> Unit, private val onReady: 
     private fun state() {
         if (closed) return
         when (dc?.state()) {
-            DataChannel.State.OPEN -> if (!ready) { ready = true; heard = SystemClock.elapsedRealtime(); thrifty(); onReady(this) }
+            DataChannel.State.OPEN -> if (!ready) { ready = true; heard = SystemClock.elapsedRealtime(); onReady(this) }
             DataChannel.State.CLOSED -> close()
             else -> {}
         }

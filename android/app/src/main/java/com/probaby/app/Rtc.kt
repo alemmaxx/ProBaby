@@ -12,39 +12,49 @@ import org.webrtc.audio.JavaAudioDeviceModule
 /* The video and sound engine, shared by the whole app */
 object Rtc {
     lateinit var egl: EglBase; private set
-    lateinit var factory: PeerConnectionFactory; private set
+    /* one engine for each job: the baby phone hears the room as it is, the parent phone uses its call microphone (echo and noise removed by the phone) */
+    class Engine(val factory: PeerConnectionFactory) { @Volatile var onPcm: ((ShortArray, Int, Int, Int) -> Unit)? = null }
+    lateinit var baby: Engine; private set
+    lateinit var parent: Engine; private set
     private var ready = false
-    @Volatile var onPcm: ((ShortArray, Int, Int, Int) -> Unit)? = null
 
     fun init(c: Context) {
         if (ready) return
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(c.applicationContext).createInitializationOptions())
         egl = EglBase.create()
-        val adm = JavaAudioDeviceModule.builder(c.applicationContext)
-            .setAudioSource(MediaRecorder.AudioSource.MIC)
-            .setUseHardwareAcousticEchoCanceler(false).setUseHardwareNoiseSuppressor(false)
+        val app = c.applicationContext
+        baby = lazyEngine(app, false); parent = lazyEngine(app, true); ready = true
+    }
+    private fun lazyEngine(c: Context, call: Boolean): Engine {
+        var e: Engine? = null
+        val adm = JavaAudioDeviceModule.builder(c)
+            .setAudioSource(if (call) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC)
+            .setUseHardwareAcousticEchoCanceler(call && JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported())
+            .setUseHardwareNoiseSuppressor(call && JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setSamplesReadyCallback { s ->
                 val d = s.data; val n = d.size / 2; val a = ShortArray(n)
                 java.nio.ByteBuffer.wrap(d).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(a)
-                onPcm?.invoke(a, n, s.sampleRate, s.channelCount)
+                e?.onPcm?.invoke(a, n, s.sampleRate, s.channelCount)
             }.createAudioDeviceModule()
-        factory = PeerConnectionFactory.builder().setAudioDeviceModule(adm)
+        return Engine(PeerConnectionFactory.builder().setAudioDeviceModule(adm)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
-            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
-        ready = true
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()).also { e = it }
     }
 
-    /* baby microphone: keep the room as it really sounds, so quiet sounds are not removed */
-    fun mic(): AudioTrack {
-        val mc = MediaConstraints()
-        for (k in listOf("googEchoCancellation", "googNoiseSuppression", "googAutoGainControl", "googHighpassFilter"))
-            mc.mandatory.add(MediaConstraints.KeyValuePair(k, "false"))
-        return factory.createAudioTrack("pb-a", factory.createAudioSource(mc))
+    private fun sound(e: Engine, id: String, vararg on: kotlin.Pair<String, Boolean>) = e.factory.createAudioTrack(id, e.factory.createAudioSource(MediaConstraints().apply { on.forEach { mandatory.add(MediaConstraints.KeyValuePair(it.first, "${it.second}")) } }))
+    /* what the parent hears: hiss and hum removed. The cry check still gets the untouched microphone. */
+    fun mic(): AudioTrack = sound(baby, "pb-a", "googEchoCancellation" to false, "googNoiseSuppression" to true, "googAutoGainControl" to false, "googHighpassFilter" to true)
+    /* parent's voice: clean, and never made louder by itself, because that is what starts a howl */
+    fun voice(): AudioTrack = sound(parent, "pb-t", "googEchoCancellation" to true, "googNoiseSuppression" to true, "googAutoGainControl" to false, "googHighpassFilter" to true)
+    /* picture quality: 0 saver, 1 HD, 2 Full HD */
+    fun quality(pc: PeerConnection, q: Int, far: Boolean) {
+        val max = (if (far) intArrayOf(500_000, 1_500_000, 2_500_000) else intArrayOf(900_000, 3_000_000, 6_000_000))[q]
+        try { pc.setBitrate(150_000, if (far) max / 2 else max * 2 / 3, max + 100_000) } catch (e: Exception) {}
+        pc.senders.forEach { s -> try { val p = s.parameters
+            if (s.track()?.kind() == "video") { p.degradationPreference = if (q == 0) RtpParameters.DegradationPreference.BALANCED else RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION; p.encodings.forEach { it.maxBitrateBps = max } } else p.encodings.forEach { it.maxBitrateBps = 48_000 }
+            s.parameters = p } catch (e: Exception) {} }
     }
-
-    /* parent's voice: normal call clean-up */
-    fun voice(): AudioTrack = factory.createAudioTrack("pb-t", factory.createAudioSource(MediaConstraints().apply { for (k in listOf("googNoiseSuppression", "googAutoGainControl", "googHighpassFilter")) mandatory.add(MediaConstraints.KeyValuePair(k, "true")) }))
     fun talkSender(pc: PeerConnection): RtpSender? = try { pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO }?.sender } catch (e: Exception) { null }
 
     open class Sdp : SdpObserver {
@@ -59,11 +69,12 @@ object Rtc {
 class Tap : VideoSink {
     @Volatile var to: VideoSink? = null
     @Volatile var frames = 0L
-    override fun onFrame(f: VideoFrame) { frames++; to?.onFrame(f) }
+    @Volatile var size = 0
+    override fun onFrame(f: VideoFrame) { frames++; size = f.buffer.width * f.buffer.height; to?.onFrame(f) }
 }
 
 /* One video + sound connection, set up over the locked line. No outside servers: phone to phone on the WiFi. */
-class Peer(private val link: Link, private val onTrack: (MediaStreamTrack) -> Unit, private val onState: (Boolean) -> Unit) {
+class Peer(engine: Rtc.Engine, private val link: Link, private val onTrack: (MediaStreamTrack) -> Unit, private val onState: (Boolean) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val waiting = ArrayList<IceCandidate>(); private var remote = false; private var closed = false
     private val cfg = PeerConnection.RTCConfiguration(emptyList()).apply {
@@ -71,7 +82,7 @@ class Peer(private val link: Link, private val onTrack: (MediaStreamTrack) -> Un
         candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.LOW_COST   // never mobile data
         continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
     }
-    val pc: PeerConnection = Rtc.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
+    val pc: PeerConnection = engine.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
         override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
         override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {
             main.post { if (!closed) when (s) {

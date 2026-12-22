@@ -32,7 +32,7 @@ class ParentService : Service() {
     private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
-    var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set
+    var hd = 1; private set; var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set
     var song = ""; private set
     private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
     var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set; private var named: Line? = null
@@ -95,7 +95,7 @@ class ParentService : Service() {
         val end = java.util.concurrent.CountDownLatch(1); val meet = Meet(this, p.key); var up = false; var reply = false
         main.post {
             if (!run) { end.countDown(); return@post }
-            val f = Far({ tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; farTrouble = Trouble.NONE; if (!Pro.paid(this)) Pro.startTrial(this); if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
+            val f = Far(Rtc.parent, { tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; farTrouble = Trouble.NONE; if (!Pro.paid(this)) Pro.startTrial(this); if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
             link = f; pcNow = f.pc; val id = Wire.random(12)
             f.offer { sdp -> meet.ask(id, sdp) { a -> reply = true; f.accept(a) } }
         }
@@ -112,7 +112,7 @@ class ParentService : Service() {
     private fun opened(l: Link) {
         if (l.closed || !run) return
         peer?.close(); audio = null
-        peer = Peer(l, { tr ->
+        peer = Peer(Rtc.parent, l, { tr ->
             track(tr)
         }, { ok -> if (ok) live() else l.close() })
         pcNow = peer?.pc; hello()
@@ -135,7 +135,7 @@ class ParentService : Service() {
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
-        link = null; talking = false; pcNow = null; peer?.close(); peer = null; audio = null; level = 0
+        link = null; talking = false; locked = false; speaking = false; Rtc.parent.onPcm = null; pcNow = null; peer?.close(); peer = null; audio = null; level = 0
         if (on) downSince = SystemClock.elapsedRealtime()
         on = false; status()
     }
@@ -144,7 +144,7 @@ class ParentService : Service() {
         if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
         if (j.optString("t") == "log") { log = j.optJSONArray("a"); return }
         if (j.optString("t") != "st") return
-        cool = j.optBoolean("cl"); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
+        cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
         level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry")) ring(Alarm.CRY)
@@ -159,6 +159,7 @@ class ParentService : Service() {
         if (++beats % 2 == 0) tell(JSONObject().put("t", "ping"))
         if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService) && Net.wifiIp() == null) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
+        if (speaking && ++keep % 20 == 0) tell(JSONObject().put("t", "talk").put("on", true))   // long talks: the baby phone gives up after 60 s of silence
         onChange?.invoke(); main.postDelayed(this, 1000)
     } }
     private fun tell(j: JSONObject) { link?.send(j) }
@@ -166,14 +167,30 @@ class ParentService : Service() {
     /* ---- commands from the screen ---- */
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun sens(v: Int) { prefs.sens = v; tell(JSONObject().put("t", "sens").put("v", v)) }
-    /* hold to talk: the microphone is open only while the button is down; the room is muted meanwhile, so nothing echoes */
+    /* Hold: talks while the button is down. Tap: stays on, hands-free. While the parent speaks the baby's room is muted,
+       in every pause it is heard again. The two never run together, so nothing echoes. */
+    private var keep = 0
+    private val gate = VoiceTools.Gate(); var speaking = false; private set; var locked = false; private set
     fun talk(v: Boolean) {
         if (v == talking || (v && !on)) return
         val s = pcNow?.let { Rtc.talkSender(it) }; if (v && s == null) return
-        talking = v; tell(JSONObject().put("t", "talk").put("on", v))
-        try { s?.setTrack(if (v) voice ?: Rtc.voice().also { voice = it } else null, false) } catch (e: Exception) {}
-        if (v) applySound() else main.postDelayed({ applySound() }, 700); onChange?.invoke()
+        talking = v; locked = false; Rtc.parent.onPcm = null
+        if (v) { val t = voice ?: Rtc.voice().also { voice = it }; try { s?.setTrack(t, false) } catch (e: Exception) {}; speak(true) }
+        else { speak(false); try { s?.setTrack(null, false) } catch (e: Exception) {} }
+        onChange?.invoke()
     }
+    fun lock() {
+        if (!talking) talk(true); if (!talking) return
+        locked = true; gate.reset(); speak(false); Rtc.parent.onPcm = { a, n, r, c -> hear(a, n, r, c) }; onChange?.invoke()
+    }
+    fun hear(a: ShortArray, n: Int, r: Int, c: Int) { gate.setBabyLoud(prefs.sound && level > 45); if (gate.feed(a, n, r, c)) { val v = gate.isSpeaking; main.post { if (locked) speak(v) } } }
+    private fun speak(v: Boolean) {
+        try { voice?.setEnabled(v) } catch (e: Exception) {}
+        if (v == speaking) return
+        speaking = v; tell(JSONObject().put("t", "talk").put("on", v))
+        if (v) applySound() else main.postDelayed({ if (!speaking) applySound() }, 500); onChange?.invoke()
+    }
+    fun hd(v: Int) { hd = v; tell(JSONObject().put("t", "hd").put("v", v)) }
     fun cool(v: Boolean) { cool = v; tell(JSONObject().put("t", "cool").put("on", v)) }
     fun light(v: Boolean) { light = if (v) 1 else 0; tell(JSONObject().put("t", "light").put("on", v)) }
     fun play(n: String) { sound = 5; song = n; tell(JSONObject().put("t", "sound").put("k", 5).put("n", n).put("v", prefs.sndVol).put("m", prefs.sndMin)) }
@@ -182,7 +199,7 @@ class ParentService : Service() {
     fun rec(m: Int, gb: Int) { recMode = m; recGb = gb; tell(JSONObject().put("t", "rec").put("m", m).put("gb", gb)) }
     fun area(z: String) { zone = z; tell(JSONObject().put("t", "zone").put("z", z)) }
     fun sound(v: Boolean) { prefs.sound = v; applySound(); onChange?.invoke() }
-    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !talking) 1.0 else 0.0) } catch (e: Exception) {} }
+    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null && !speaking) 1.0 else 0.0) } catch (e: Exception) {} }
 
     /* ---- alarm ---- */
     private var after: Alarm? = null
@@ -192,6 +209,7 @@ class ParentService : Service() {
         if (cur == a || now < (quietUntil[a] ?: 0L)) return
         if (cur != null && a.ordinal > cur.ordinal && a == Alarm.STOPPED) after = a   // told only once, so keep it for after OK
         if (cur != null && a.ordinal > cur.ordinal) return      // the more serious one stays
+        if (talking) talk(false)
         alarm = a; applySound(); Notes.show(this, Notes.ALERT, Notes.alert(this, alarmText(a)))
         if (player == null) {
             val am = getSystemService(AudioManager::class.java); val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)

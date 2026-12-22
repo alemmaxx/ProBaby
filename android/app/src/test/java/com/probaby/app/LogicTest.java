@@ -95,4 +95,20 @@ public class LogicTest {
         }
     }
     @Test public void lowHumIsIgnored() { for (double f : new double[]{50, 60, 100}) { short[] h = new short[R * 20]; for (int i = 0; i < h.length; i++) h[i] = (short) (1500 * Math.sin(2 * Math.PI * f * i / R)); assertFalse(ever(quiet(1), h)); } }
+
+    static boolean howls(short[] p) { VoiceTools.Howl h = new VoiceTools.Howl(); boolean any = false; short[] b = new short[480]; for (int i = 0; i + 480 <= p.length; i += 480) { System.arraycopy(p, i, b, 0, 480); any |= h.feed(b, 480, R, 1); } return any; }
+    @Test public void howl() {
+        Random r = new Random(5);
+        for (double f : new double[]{430, 790, 1630, 2900}) { short[] h = new short[R * 3]; for (int i = 0; i < h.length; i++) h[i] = (short) (Math.min(1, i / (double) R) * 9000 * Math.sin(2 * Math.PI * f * i / R) + 200 * r.nextGaussian()); assertTrue(howls(h)); }
+        for (double f : new double[]{120, 200, 260, 420}) assertFalse(howls(voice(12, f, 0.12, 0.7, 0.2, 0.002)));      // talking and crying are not howls
+        assertFalse(howls(voice(5, 400, 0, 1, 0, 0.05)));
+    }
+    @Test public void handsFreeTalk() {
+        VoiceTools.Gate g = new VoiceTools.Gate(); short[] b = new short[480];
+        short[][] parts = {voice(4, 150, 0, 1, 0, 0.002), voice(4, 150, 0.10, 0.6, 0.25, 0.002), voice(3, 150, 0, 1, 0, 0.002)}; boolean[] want = {false, true, false};
+        for (int q = 0; q < 3; q++) { int on = 0, n = 0; for (int i = 0; i + 480 <= parts[q].length; i += 480) { System.arraycopy(parts[q], i, b, 0, 480); g.feed(b, 480, R, 1); if (i > R * 1.2) { n++; if (g.isSpeaking()) on++; } }
+            double share = on / (double) n; if (want[q] ? share < 0.97 : share > 0.02) throw new AssertionError("part " + q + " speaking " + share); }
+        g.reset(); int first = -1; short[] v = parts[1]; for (int i = 0; i + 480 <= R * 3; i += 480) { short[] z = voice(0.01, 150, 0, 1, 0, 0.002); g.feed(z, 480, R, 1); }
+        for (int i = 0; i + 480 <= v.length && first < 0; i += 480) { System.arraycopy(v, i, b, 0, 480); g.feed(b, 480, R, 1); if (g.isSpeaking()) first = i / 48; } assertTrue(first >= 0 && first <= 60);   // opens within 60 ms
+    }
 }

@@ -126,6 +126,14 @@ class LoopTest {
         val h0 = heard(); Thread.sleep(2000); val idle = heard() - h0
         ui { ParentService.inst!!.talk(true) }; until("talking", 5) { BabyService.inst!!.talking }; Thread.sleep(3000); val h1 = heard(); shot("13-talk"); ui { ParentService.inst!!.talk(false) }
         assertTrue("voice $idle -> ${h1 - h0}", h1 - h0 > idle + 50); Thread.sleep(1500); val h2 = heard(); Thread.sleep(1500); assertTrue("mic closed", heard() - h2 < 20); assertFalse(BabyService.inst!!.talking)
+        // tap = locked, hands-free: the baby is heard in the pauses and muted while the parent speaks
+        tap("Cakap"); until("locked", 5) { ParentService.inst!!.locked }; Thread.sleep(1500); assertFalse(ParentService.inst!!.speaking); assertFalse(BabyService.inst!!.talking)
+        fun say(loud: Boolean) { val q = ShortArray(480) { if (loud) (5000 * Math.sin(it * 0.05)).toInt().toShort() else 0 }; for (i in 1..120) { ParentService.inst!!.hear(q, 480, 48000, 1); Thread.sleep(10) } }
+        say(true); until("speaking", 5) { ParentService.inst!!.speaking && BabyService.inst!!.talking }; shot("13b-lock"); say(false); say(false); until("listening again", 8) { !ParentService.inst!!.speaking && !BabyService.inst!!.talking }; assertTrue(ParentService.inst!!.locked)
+        tap("Tamat"); until("unlocked", 5) { !ParentService.inst!!.talking }
+        // picture quality really arrives, and the whole-screen view
+        ui { ParentService.inst!!.hd(1) }; until("HD arrives", 40) { ParentService.inst!!.video.size >= 720 * 1280 }; ui { ParentService.inst!!.hd(0) }; until("saver arrives", 30) { ParentService.inst!!.video.size in 1..(480 * 640) }; ui { ParentService.inst!!.hd(1) }; until("HD again", 40) { ParentService.inst!!.video.size >= 720 * 1280 }
+        tap("Skrin penuh"); Thread.sleep(1500); shot("13c-full"); tap("Skrin penuh"); Thread.sleep(800)
         // sleep sound, light answer, cry log
         tap("Bunyi tidur"); tap("Lagu tidur"); until("lullaby", 5) { BabyService.inst!!.sound.kind == 4 }; shot("14-sleep"); tap("Lagu tidur"); until("quiet", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(500)
         // the parent's own song: sent to the baby phone, plays there, can be removed
@@ -151,7 +159,7 @@ class LoopTest {
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(2000)
         // three parent phones at once
         val more = (1..2).map { val seen = Tap(); var pr: Peer? = null; val h = android.os.Handler(android.os.Looper.getMainLooper())
-            val l = Link(java.net.Socket(p.ip, p.port), false, Wire.unb64(p.key), { l, _ -> h.post { pr = Peer(l, { tr -> if (tr is org.webrtc.VideoTrack) tr.addSink(seen) }, {}); l.send(org.json.JSONObject().put("t", "video").put("on", true)) } }, { l, j -> h.post { pr?.take(j) } }, { })
+            val l = Link(java.net.Socket(p.ip, p.port), false, Wire.unb64(p.key), { l, _ -> h.post { pr = Peer(Rtc.parent, l, { tr -> if (tr is org.webrtc.VideoTrack) tr.addSink(seen) }, {}); l.send(org.json.JSONObject().put("t", "video").put("on", true)) } }, { l, j -> h.post { pr?.take(j) } }, { })
             l.start(); Thread { while (!l.closed) { l.send(org.json.JSONObject().put("t", "ping")); Thread.sleep(2000) } }.start(); Triple(l, seen) { pr?.close() } }
         until("three parents", 15) { BabyService.inst!!.parents == 3 }; until("all see video", 30) { more.all { it.second.frames > 10 } }
         val f4 = ParentService.inst!!.video.frames; until("first still sees", 15) { ParentService.inst!!.video.frames > f4 + 5 }

@@ -29,7 +29,7 @@ class ParentActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
-    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
+    private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private var full = false; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     private var video = true; private var built = false; private var visible = false
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -43,7 +43,7 @@ class ParentActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); prefs = Prefs(this); Lang.en = prefs.en
         if (empty) { build(); built = true } else begin(false)
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else leave() } })
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else if (full) stage.performClick() else leave() } })
     }
     private fun scanNow() = scan.launch(ScanOptions().setCaptureActivity(ScanActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true).setPrompt(t("Imbas QR telefon bayi", "Scan baby phone QR")))
 
@@ -67,6 +67,7 @@ class ParentActivity : AppCompatActivity() {
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
         stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        stage.contentDescription = t("Skrin penuh", "Full screen"); stage.setOnClickListener { if (ParentService.inst?.on == true && zoneBox == null) { val hide = !full; full = hide; for (i in 0 until r.childCount) r.getChildAt(i).let { if (it !== stage && it !== old) it.visibility = if (hide) View.GONE else View.VISIBLE } } }
         cover = txt("", 16, C.SOFT).apply { gravity = Gravity.CENTER; background = box(C.CARD, 4); setPadding(dp(30), 0, dp(30), 0); setLineSpacing(dp(6).toFloat(), 1f) }
         stage.addView(cover, FrameLayout.LayoutParams(FILL, FILL))
         adder = col().apply { gravity = Gravity.CENTER; background = box(0xFF252B52.toInt(), 22); setPadding(dp(26), dp(10), dp(26), dp(10)); isClickable = true; visibility = View.GONE
@@ -78,10 +79,13 @@ class ParentActivity : AppCompatActivity() {
         fun line(vararg v: View) { val a = row(); v.forEach { a.addView(it, lp(0, WRAP, 1f, l = dp(3), r = dp(3))) }; r.addView(a, lp(FILL, WRAP, b = dp(8))) }
         bVideo = IconBtn(this, R.drawable.ic_video, "Video") { if (empty) { ready {}; return@IconBtn }; video = !video; videoAt = android.os.SystemClock.elapsedRealtime(); refresh() }
         bSound = IconBtn(this, R.drawable.ic_sound, t("Suara", "Sound")) { ready { it.sound(!prefs.sound) } }
-        bTalk = IconBtn(this, R.drawable.ic_mic, t("Cakap", "Talk")) {}
-        bTalk.setOnTouchListener { v, e -> when (e.action) {
-            android.view.MotionEvent.ACTION_DOWN -> { v.isPressed = true; if (empty) ready {} else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != 0) mic.launch(Manifest.permission.RECORD_AUDIO) else { ParentService.inst?.talk(true); refresh() } }
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false; if (!empty && ParentService.inst?.talking != true && e.action == android.view.MotionEvent.ACTION_UP) Toast.makeText(this, t("Tekan & tahan", "Hold to talk"), Toast.LENGTH_SHORT).show(); ParentService.inst?.talk(false); refresh() } }; true }
+        bTalk = IconBtn(this, R.drawable.ic_mic, t("Cakap", "Talk")) { if (micOk()) { val p = ParentService.inst; if (p?.talking == true) p.talk(false) else ready { it.lock() }; refresh() } }
+        // hold = talk while down, short tap = stays on until tapped again
+        var down = 0L; var ending = false
+        bTalk.setOnTouchListener { v, e -> val p = ParentService.inst; when (e.action) {
+            android.view.MotionEvent.ACTION_DOWN -> { v.isPressed = true; ending = false; down = 0; if (empty || p?.on != true) ready {} else if (micOk()) { down = android.os.SystemClock.elapsedRealtime(); if (p.talking) ending = true else p.talk(true); refresh() } }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false
+                if (down > 0) { if (ending) p?.talk(false) else if (e.action == android.view.MotionEvent.ACTION_UP && android.os.SystemClock.elapsedRealtime() - down < 400) { p?.lock(); Toast.makeText(this, t("Cakap dikunci", "Talk locked"), Toast.LENGTH_SHORT).show() } else p?.talk(false); refresh() } } }; true }
         bLight = IconBtn(this, R.drawable.ic_lamp, t("Lampu", "Light")) { val s = ParentService.inst
             if (s?.on != true) ready {}
             else if (s.light == -1) Toast.makeText(this, t("Tiada lampu", "No light"), Toast.LENGTH_SHORT).show()
@@ -139,6 +143,8 @@ class ParentActivity : AppCompatActivity() {
             .setNegativeButton(t("Batal", "Cancel"), null).show()
     }
 
+    private fun micOk(): Boolean { if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == 0) return true; mic.launch(Manifest.permission.RECORD_AUDIO); return false }
+
     private fun sleepSheet() { val s = ParentService.inst; val now = if (s?.on == true) s.sound else 0
         open(t("Bunyi tidur", "Sleep sound")) {
             for (k in 1..4) item(SoundPlayer.name(k), if (now == k) t("Main", "Playing") else "") { ready { it.sleep(if (now == k) 0 else k); sleepSheet() } }
@@ -152,6 +158,7 @@ class ParentActivity : AppCompatActivity() {
         fun need(f: (ParentService) -> Unit) = ready(f)
         open(t("Lagi", "More")) {
             item(t("Mod Sejuk", "Cool mode"), st(s?.cool == true)) { need { if (it.cool) { it.cool(false); moreSheet() } else ask(t("Video kecil. Rakam bila menangis sahaja.", "Small video. Records crying only."), t("Hidupkan", "Turn on")) { it.cool(true); moreSheet() } } }
+            item(t("Kualiti video", "Video quality"), if (s?.cool == true) t("Jimat", "Saver") else arrayOf(t("Jimat", "Saver"), "HD", "Full HD")[s?.hd ?: 1]) { need { if (it.cool) Toast.makeText(context, t("Tutup Mod Sejuk dulu", "Turn off Cool mode first"), Toast.LENGTH_SHORT).show() else { it.hd((it.hd + 1) % 3); moreSheet() } } }
             item(t("Kepekaan", "Sensitivity"), arrayOf(t("Rendah", "Low"), t("Sederhana", "Medium"), t("Tinggi", "High"))[prefs.sens]) { s?.sens((prefs.sens + 1) % 3); moreSheet() }
             item(t("Tukar kamera", "Switch camera"), "") { need { it.flip(); close() } }
             item(t("Log tangisan", "Cry log"), "") { close(); startActivity(Intent(context, LogActivity::class.java)) }
@@ -191,13 +198,13 @@ class ParentActivity : AppCompatActivity() {
         val s = ParentService.inst
         if (s == null) { status.text = t("Menyambung…", "Connecting…"); return }
         if (s.on && s.isFar != wasFar) { wasFar = s.isFar; video = !wasFar }
-        bTalk.set(s.talking); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
+        bTalk.set(s.talking, if (s.locked) t("Tamat", "End") else t("Cakap", "Talk")); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
         // on data the video closes by itself after 2 minutes
         if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > 120_000) video = false
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
         status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else t("Menyambung…", "Connecting…")
-        if (s.talking) status.text = t("Bercakap…", "Talking…")
+        if (s.speaking) status.text = t("Bercakap…", "Talking…")
         status.setTextColor(if (s.on) C.MINT else C.LAMP)
         bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") + (if (s.heat > 0) "  ${s.heat}°C" else "") else ""
         bat.setTextColor(if (s.heat >= 43 || s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)

@@ -32,8 +32,15 @@ class BabyService : Service() {
     fun heardFromParents(): Long { var n = 0L; for (c in clients.values.toList()) { val w = java.util.concurrent.CountDownLatch(1)
         (c.peer?.pc ?: (c.link as? Far)?.pc)?.getStats { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { n += (it.members["packetsReceived"] as? Long) ?: 0L }; w.countDown() } ?: w.countDown()
         w.await(3, java.util.concurrent.TimeUnit.SECONDS) }; return n }
+    private val level get() = if (prefs.cool) 0 else prefs.hd
+    private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far) } }
+    /* the parents' voices, turned down at once if the two phones start to howl */
+    private val voice = ArrayList<org.webrtc.AudioTrack>(); private val howl = VoiceTools.Howl(); private var voiceVol = 1.0; private var howlAt = 0L
+    private fun voices(t: MediaStreamTrack) { if (t is org.webrtc.AudioTrack) { voice.add(t); vol() } }
+    private fun vol() { val i = voice.iterator(); while (i.hasNext()) try { i.next().setVolume(voiceVol) } catch (e: Exception) { i.remove() } }
+    private fun howling() { val now = SystemClock.elapsedRealtime(); if (now - howlAt < 350) return; howlAt = now; voiceVol = maxOf(0.05, voiceVol * 0.4); vol() }
     val lit get() = light; val talking get() = SystemClock.elapsedRealtime() < talkEnd
-    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { if (!talking) cry.feed(a, n, r, c); recorder.pcm(a, n, r, c) }
+    private fun hear(a: ShortArray, n: Int, r: Int, c: Int) { if (talking) { if (howl.feed(a, n, r, c)) main.post { howling() } } else cry.feed(a, n, r, c); recorder.pcm(a, n, r, c) }
     @Volatile private var lastPcm = 0L; @Volatile private var lastReal = 0L; private var micSince = 0L
     var checkSilence = true   // the automatic test has no real microphone
 
@@ -60,10 +67,10 @@ class BabyService : Service() {
         } catch (e: Exception) { again(); return }
         up = true
         awake = Awake(this); Rtc.init(this)
-        vSource = Rtc.factory.createVideoSource(false); vTrack = Rtc.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
+        vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
         songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
-        Rtc.onPcm = { a, n1, r, c ->
+        Rtc.baby.onPcm = { a, n1, r, c ->
             val now = SystemClock.elapsedRealtime(); lastPcm = now
             if (!checkSilence || a.any { it.toInt() != 0 }) lastReal = now
             hear(a, n1, r, c)
@@ -115,8 +122,8 @@ class BabyService : Service() {
         if (inst !== this || !Meet.ready(this)) return
         meet = Meet(this, prefs.babyKey).also { m -> m.listen { id, sdp ->
             if (inst !== this || calls.size >= 4) return@listen
-            val f = Far({}, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
-            f.answer(sdp, listOf(vTrack, aTrack)) { a -> m.answer(id, a) }
+            val f = Far(Rtc.baby, { t -> voices(t) }, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
+            f.answer(sdp, listOf(vTrack, aTrack)) { a -> Rtc.quality(f.pc, level, true); m.answer(id, a) }
         } }
     }
 
@@ -125,7 +132,7 @@ class BabyService : Service() {
         if (clients.size >= 4) { l.close(); return }
         if (clients.isEmpty()) { cry.reset(); val now = SystemClock.elapsedRealtime(); micSince = now; lastPcm = now; lastReal = now }
         val c = Client(l); clients[l] = c; hadParent = true; recording()   // the connection takes over the microphone
-        if (l is Link) c.peer = Peer(l, {}, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer() }
+        if (l is Link) c.peer = Peer(Rtc.baby, l, { t -> voices(t) }, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer(); main.postDelayed({ tune() }, 1500) }
         onChange?.invoke()
     }
     private fun left(l: Line) { val c = clients.remove(l) ?: return; c.peer?.close(); camera(); main.postDelayed({ recording() }, 700); onChange?.invoke() }
@@ -137,9 +144,12 @@ class BabyService : Service() {
             "flip" -> flip()
             "bye" -> if (clients.size == 1) hadParent = false
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
-            "cool" -> { prefs.cool = j.optBoolean("on"); recorder.small = prefs.cool; motion.reset(); restartCam(); recording() }
+            "cool" -> { prefs.cool = j.optBoolean("on"); recorder.small = prefs.cool; motion.reset(); restartCam(); tune(); recording() }
             "light" -> light(j.optBoolean("on"))
-            "talk" -> { talkEnd = SystemClock.elapsedRealtime() + if (j.optBoolean("on")) 60_000 else 800; if (j.optBoolean("on")) SoundPlayer.audible(this) }
+            "hd" -> { prefs.hd = j.optInt("v", 1); restartCam(); tune() }
+            "talk" -> { // nothing goes back while the parent speaks: no echo
+                if (j.optBoolean("on")) { howl.reset(); aTrack.setEnabled(false) }
+                talkEnd = SystemClock.elapsedRealtime() + if (j.optBoolean("on")) 60_000 else 800; if (j.optBoolean("on")) SoundPlayer.audible(this) }
             "sound" -> { val f = songs.file(j.optString("n")); val k = j.optInt("k").let { if (it == 5 && f == null) 0 else it.coerceIn(0, 5) }; cry.setOwnSound(k != 0); sound.vol = j.optInt("v"); if (k == 5) sound.play(f!!, j.optInt("m")) else sound.play(k, j.optInt("m")) }
             "log" -> l.send(JSONObject().put("t", "log").put("a", log.json()))
             "zone" -> { prefs.zone = j.optString("z"); applyZone() }
@@ -176,12 +186,14 @@ class BabyService : Service() {
         if (inst !== this@BabyService) return
         val crying = cry.isCrying(); log.tick(crying); if (crying) { lastCry = SystemClock.elapsedRealtime() }
         if (prefs.cool && prefs.rec in 1..2) camera()
+        if (!talking && !aTrack.enabled()) aTrack.setEnabled(true)
+        if (voiceVol < 1.0 && SystemClock.elapsedRealtime() - howlAt > 3000) { voiceVol = minOf(1.0, voiceVol * 1.15); vol() }
         if (light && SystemClock.elapsedRealtime() > lightEnd) light(false)
         if (prefs.rec > 0) { recorder.tick(prefs.rec, prefs.recGb * 1_000_000_000L, cry.isCrying(), motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", cry.isCrying()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)
@@ -202,7 +214,7 @@ class BabyService : Service() {
             val cap = en.createCapturer(name, null) ?: return
             val h = SurfaceTextureHelper.create("pb-cam", Rtc.egl.eglBaseContext)
             cap.initialize(h, applicationContext, vSource.capturerObserver)
-            if (prefs.cool) cap.startCapture(640, 480, 10) else cap.startCapture(1280, 720, 15)   // 15 a second lets the camera take in more light in a dark room
+            when (level) { 0 -> cap.startCapture(640, 480, if (prefs.cool) 10 else 15); 2 -> cap.startCapture(1920, 1080, 20); else -> cap.startCapture(1280, 720, 20) }
             capturer = cap; helper = h
         } catch (e: Exception) { stopCam() }
     }
@@ -215,7 +227,7 @@ class BabyService : Service() {
 
     override fun onDestroy() {
         if (!up) { super.onDestroy(); return }
-        inst = null; main.removeCallbacksAndMessages(null); Rtc.onPcm = null
+        inst = null; main.removeCallbacksAndMessages(null); Rtc.baby.onPcm = null
         try { server?.close() } catch (e: Exception) {}; announce?.stop(); meet?.stop(); calls.toList().forEach { it.close() }
         clients.values.toList().forEach { it.link.close(); it.peer?.close() }; clients.clear()
         sound.play(0, 0); if (light) light(false)
