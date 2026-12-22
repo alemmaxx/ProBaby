@@ -1,0 +1,9 @@
+<resources>
+    <color name="night">#131A2B</color>
+    <style name="PbTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">@color/night</item>
+        <item name="colorAccent">#FFC38A</item>
+    </style>
+</resources>

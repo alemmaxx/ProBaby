@@ -1,0 +1,120 @@
+package com.probaby.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.content.IntentFilter
+import android.os.PowerManager
+import java.net.Inet4Address
+import java.net.NetworkInterface
+
+/* Two languages: every text is written as t("BM", "EN") */
+object Lang { @Volatile var en = false }
+fun t(bm: String, en: String) = if (Lang.en) en else bm
+
+/* What the app remembers on this phone */
+class Prefs(c: Context) {
+    private val p = c.getSharedPreferences("pb", Context.MODE_PRIVATE)
+    var en get() = p.getBoolean("en", false); set(v) { p.edit().putBoolean("en", v).apply(); Lang.en = v }
+    /* baby phone: its own name and key */
+    val babyId: String get() = p.getString("id", null) ?: Wire.random(6).also { p.edit().putString("id", it).apply() }
+    val babyKey: String get() = p.getString("key", null) ?: Wire.random(16).also { p.edit().putString("key", it).apply() }
+    var front get() = p.getBoolean("front", false); set(v) { p.edit().putBoolean("front", v).apply() }
+    /* parent phone: the baby phone it is paired with */
+    var pair: Pair? get() = Pair.parse(p.getString("pair", "") ?: ""); set(v) { p.edit().putString("pair", v?.text() ?: "").apply() }
+    var sens get() = p.getInt("sens", 1); set(v) { p.edit().putInt("sens", v).apply() }
+    var sound get() = p.getBoolean("sound", true); set(v) { p.edit().putBoolean("sound", v).apply() }
+}
+
+/* The content of the QR code */
+data class Pair(val id: String, val key: String, val ip: String, val port: Int) {
+    fun text() = "PROBABY1|$id|$key|$ip|$port"
+    companion object {
+        fun parse(s: String): Pair? {
+            val a = s.trim().split("|"); if (a.size != 5 || a[0] != "PROBABY1") return null
+            val port = a[4].toIntOrNull() ?: return null
+            if (!Regex("[A-Za-z0-9_-]{4,20}").matches(a[1]) || !Regex("\\d{1,3}(\\.\\d{1,3}){3}").matches(a[3]) || port !in 1..65535) return null
+            val k = try { Wire.unb64(a[2]) } catch (e: Exception) { return null }
+            return if (k.size == 16) Pair(a[1], a[2], a[3], port) else null
+        }
+    }
+}
+
+/* Home WiFi only: mobile data is never used */
+object Net {
+    fun wifiIp(): String? = try {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && Regex("^(wlan|swlan|wifi|ap|softap).*").matches(it.name) }
+            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && !it.isLinkLocalAddress }?.hostAddress
+    } catch (e: Exception) { null }
+
+    /* Android prefers mobile data when the WiFi has no internet; this keeps the app on the WiFi anyway */
+    class Hold(c: Context, private val onChange: () -> Unit) {
+        private val cm = c.getSystemService(ConnectivityManager::class.java)
+        private val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) { cm.bindProcessToNetwork(n); onChange() }
+            override fun onLost(n: Network) { cm.bindProcessToNetwork(null); onChange() }
+            override fun onLinkPropertiesChanged(n: Network, l: android.net.LinkProperties) { onChange() }
+        }
+        init { try { cm.requestNetwork(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), cb) } catch (e: Exception) {} }
+        fun release() { try { cm.unregisterNetworkCallback(cb) } catch (e: Exception) {}; cm.bindProcessToNetwork(null) }
+    }
+
+    private const val TYPE = "_probaby._tcp."
+    class Announce(c: Context, id: String, port: Int) {
+        private val nsd = c.getSystemService(NsdManager::class.java)
+        private val l = object : NsdManager.RegistrationListener {
+            override fun onRegistrationFailed(i: NsdServiceInfo?, e: Int) {}
+            override fun onUnregistrationFailed(i: NsdServiceInfo?, e: Int) {}
+            override fun onServiceRegistered(i: NsdServiceInfo?) {}
+            override fun onServiceUnregistered(i: NsdServiceInfo?) {}
+        }
+        init { try { nsd.registerService(NsdServiceInfo().apply { serviceName = "ProBaby-$id"; serviceType = TYPE; setPort(port) }, NsdManager.PROTOCOL_DNS_SD, l) } catch (e: Exception) {} }
+        fun stop() { try { nsd.unregisterService(l) } catch (e: Exception) {} }
+    }
+
+    /* The baby phone's address can change (router restart): look for it by name. Waits up to 5 seconds. */
+    fun find(c: Context, id: String): kotlin.Pair<String, Int>? {
+        val nsd = c.getSystemService(NsdManager::class.java)
+        val done = java.util.concurrent.CountDownLatch(1); var res: kotlin.Pair<String, Int>? = null
+        val l = object : NsdManager.DiscoveryListener {
+            override fun onStartDiscoveryFailed(s: String?, e: Int) { done.countDown() }
+            override fun onStopDiscoveryFailed(s: String?, e: Int) {}
+            override fun onDiscoveryStarted(s: String?) {}
+            override fun onDiscoveryStopped(s: String?) {}
+            override fun onServiceLost(i: NsdServiceInfo?) {}
+            override fun onServiceFound(i: NsdServiceInfo) {
+                if (!i.serviceName.startsWith("ProBaby-$id")) return
+                @Suppress("DEPRECATION")
+                try { nsd.resolveService(i, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(i: NsdServiceInfo?, e: Int) {}
+                    override fun onServiceResolved(i: NsdServiceInfo) { val h = i.host; if (h is Inet4Address) { res = kotlin.Pair(h.hostAddress!!, i.port); done.countDown() } }
+                }) } catch (e: Exception) {}
+            }
+        }
+        try { nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, l) } catch (e: Exception) { return null }
+        try { done.await(5, java.util.concurrent.TimeUnit.SECONDS) } finally { try { nsd.stopServiceDiscovery(l) } catch (e: Exception) {} }
+        return res
+    }
+}
+
+/* Keeps the phone and its WiFi awake while the screen is off */
+class Awake(c: Context) {
+    private val w = c.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "probaby:on").apply { setReferenceCounted(false); acquire() }
+    @Suppress("DEPRECATION")
+    private val f = (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "probaby:wifi").apply { setReferenceCounted(false); acquire() }
+    fun release() { try { w.release() } catch (e: Exception) {}; try { f.release() } catch (e: Exception) {} }
+}
+
+fun battery(c: Context): kotlin.Pair<Int, Boolean> {
+    val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return kotlin.Pair(100, true)
+    val pct = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+    return kotlin.Pair(pct, i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+}

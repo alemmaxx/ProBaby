@@ -1,0 +1,102 @@
+package com.probaby.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+
+class BabyActivity : AppCompatActivity() {
+    private val main = Handler(Looper.getMainLooper())
+    private var view: SurfaceViewRenderer? = null
+    private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
+    private lateinit var qrBox: LinearLayout
+    private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
+    private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (granted()) begin() else denied() }
+    private fun granted() = need.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b); Lang.en = Prefs(this).en
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (granted()) begin() else ask.launch(if (Build.VERSION.SDK_INT >= 33) need + Manifest.permission.POST_NOTIFICATIONS else need)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (dim) wake() else stop() } })
+    }
+    private fun denied() = setContentView(col().apply {
+        gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), 0)
+        addView(txt(t("Benarkan kamera & mikrofon", "Allow camera & microphone"), 20, C.CREAM, true).apply { gravity = Gravity.CENTER })
+        addView(big(t("Buka Tetapan", "Open Settings"), C.LAMP, C.NIGHT) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, lp(FILL, WRAP, t = dp(22)))
+    })
+
+    private fun begin() {
+        if (built) return
+        built = true
+        if (BabyService.inst == null) ContextCompat.startForegroundService(this, Intent(this, BabyService::class.java))
+        build(); main.post(poll)
+    }
+    private fun build() {
+        val f = FrameLayout(this); val r = col().apply { setPadding(dp(18), dp(14), dp(18), dp(16)) }
+        status = txt("", 19, C.CREAM, true); r.addView(status)
+        hint = txt("", 14, C.SOFT); r.addView(hint, lp(FILL, WRAP, t = dp(2)))
+        val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }
+        r.addView(stage, lp(FILL, 0, 1f, t = dp(12), b = dp(12)))
+        Rtc.init(this)
+        view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
+        stage.addView(view, FrameLayout.LayoutParams(FILL, FILL))
+        qr = ImageView(this)
+        qrBox = col().apply { gravity = Gravity.CENTER; background = box(Color.WHITE, 20); setPadding(dp(8), dp(8), dp(8), dp(12))
+            addView(qr, lp(dp(230), dp(230))); addView(txt(t("Imbas dengan telefon ibu bapa", "Scan with the parent phone"), 14, C.NIGHT, true).apply { gravity = Gravity.CENTER }) }
+        stage.addView(qrBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        val bar = row(); fun add(v: View) = bar.addView(v, lp(0, WRAP, 1f, l = dp(4), r = dp(4)))
+        add(IconBtn(this, R.drawable.ic_flip, t("Kamera", "Camera")) { BabyService.inst?.flip() })
+        qrBtn = IconBtn(this, R.drawable.ic_qr, "QR") { showQr = !showQr; refresh() }; add(qrBtn)
+        add(IconBtn(this, R.drawable.ic_moon, t("Malap", "Dim")) { sleep() })
+        add(IconBtn(this, R.drawable.ic_stop, t("Henti", "Stop")) { stop() })
+        r.addView(bar); f.addView(r, FrameLayout.LayoutParams(FILL, FILL))
+        dark = col().apply { gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true; setOnClickListener { wake() }
+            addView(icon(R.drawable.ic_moon, 0xFF5A4630.toInt()), lp(dp(40), dp(40))) ; addView(txt(t("Aktif · sentuh untuk buka", "On · tap to open"), 13, 0xFF5A5A66.toInt()), lp(WRAP, WRAP, t = dp(12))) }
+        f.addView(dark, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
+    }
+    private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
+    private fun refresh() {
+        val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); return }
+        s.preview.to = view; if (s.wantPreview == dim || !visible) s.wantPreview = visible && !dim
+        if (front != s.mirrored) { front = s.mirrored; view?.setMirror(front) }
+        val code = s.qr(); val n = s.parents
+        if (n > had) { showQr = false; main.postDelayed(auto, 30_000) } else if (n == 0 && had > 0) { showQr = true }
+        had = n
+        status.text = when { code == null -> t("Sambung WiFi dulu", "Connect to WiFi first"); n > 0 -> t("Bersambung", "Connected") + " · $n"; else -> t("Sedia untuk disambung", "Ready to connect") }
+        status.setTextColor(if (code == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
+        val (b, ch) = battery(this)
+        hint.text = if (!ch) t("Bateri $b% · Pasang pengecas", "Battery $b% · Plug in the charger") else t("Jauhkan telefon & wayar dari bayi", "Keep phone & cable away from baby")
+        hint.setTextColor(if (!ch) C.LAMP else C.SOFT)
+        if (code != null && code != shown) { shown = code; qr.setImageBitmap(qrImage(code, dp(230))) }
+        qrBox.visibility = if (showQr && code != null) View.VISIBLE else View.GONE; qrBtn.set(showQr)
+    }
+    private var visible = false
+    private val auto = Runnable { if (had > 0 && !showQr) sleep() }
+    private fun bright(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
+    private fun sleep() { dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
+    private fun wake() { dim = false; dark.visibility = View.GONE; view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000); refresh() }
+    private fun stop() { ask(t("Hentikan telefon bayi?", "Stop the baby phone?"), t("Henti", "Stop")) { stopService(Intent(this, BabyService::class.java)); BabyService.inst = null; finish() } }
+    override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
+    override fun onStop() { super.onStop(); visible = false; BabyService.inst?.wantPreview = false }
+    override fun onDestroy() { main.removeCallbacksAndMessages(null); BabyService.inst?.preview?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
+}

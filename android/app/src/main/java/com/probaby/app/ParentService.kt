@@ -1,0 +1,161 @@
+package com.probaby.app
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import org.json.JSONObject
+import org.webrtc.AudioTrack
+import org.webrtc.VideoTrack
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/* Runs on the parent's phone: plays the baby's sound and rings when something needs attention */
+class ParentService : Service() {
+    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
+    enum class Alarm { CRY, LOST, MIC, BATTERY, MY_BATTERY, TEST }
+    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED }
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
+    @Volatile private var run = true; @Volatile private var link: Link? = null; private var peer: Peer? = null
+    var on = false; private set                // picture and sound are flowing
+    private var wasOn = false; private var downSince = SystemClock.elapsedRealtime()
+    @Volatile var trouble = Trouble.NONE; private set
+    var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
+    val video = Tap(); private var audio: AudioTrack? = null
+    var alarm: Alarm? = null; private set
+    private val quietUntil = HashMap<Alarm, Long>()
+    private var player: MediaPlayer? = null
+    var watching = false; set(v) { field = v; tell(JSONObject().put("t", "video").put("on", v)) }
+    var onChange: (() -> Unit)? = null
+
+    override fun onBind(i: Intent?): IBinder? = null
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this); Lang.en = prefs.en; Notes.channels(this)
+        val n = Notes.running(this, ParentActivity::class.java, t("Menyambung…", "Connecting…"))
+        try { if (Build.VERSION.SDK_INT >= 29) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(Notes.ON, n) } catch (e: Exception) {}
+        awake = Awake(this); Rtc.init(this); inst = this
+        hold = Net.Hold(this) {}
+        Thread({ loop() }, "pb-parent").apply { isDaemon = true; start() }
+        main.post(tick)
+    }
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
+        if (i == null) wasOn = true          // Android restarted us in the night: a failed connection must ring
+        if (i?.action == "ok") ok()
+        return START_STICKY
+    }
+
+    /* keeps trying for as long as the parent wants to listen */
+    private fun loop() {
+        while (run) {
+            val p = prefs.pair ?: break
+            val ip = Net.wifiIp()
+            if (ip == null) trouble = Trouble.NO_WIFI else {
+                var s = dial(p.ip, p.port)
+                if (s == null && run) Net.find(this, p.id)?.let { (h, pt) -> s = dial(h, pt); if (s != null && (h != p.ip || pt != p.port) && prefs.pair?.id == p.id) prefs.pair = p.copy(ip = h, port = pt) }
+                val sock = s
+                if (sock != null) {
+                    trouble = Trouble.NONE
+                    val end = java.util.concurrent.CountDownLatch(1)
+                    val l = Link(sock, false, Wire.unb64(p.key), { l -> main.post { opened(l) } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
+                    link = l; if (!run) l.close(); l.start(); end.await()
+                } else trouble = if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
+            }
+            if (run) SystemClock.sleep(1500)
+        }
+    }
+    private fun dial(ip: String, port: Int): Socket? { val s = Socket(); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
+
+    private fun opened(l: Link) {
+        if (l.closed || !run) return
+        peer?.close(); audio = null
+        peer = Peer(l, { tr ->
+            if (tr is VideoTrack) tr.addSink(video)
+            if (tr is AudioTrack) { audio = tr; applySound() }
+        }, { ok -> if (ok) { on = true; wasOn = true; if (alarm == Alarm.LOST) ok(); quietUntil.remove(Alarm.LOST); status() } else l.close() })
+        tell(JSONObject().put("t", "sens").put("v", prefs.sens)); tell(JSONObject().put("t", "video").put("on", watching))
+    }
+    private fun ended(l: Link) {
+        if (link !== l) return
+        link = null; peer?.close(); peer = null; audio = null; level = 0
+        if (on) downSince = SystemClock.elapsedRealtime()
+        on = false; status()
+    }
+    private fun msg(l: Link, j: JSONObject) {
+        if (link !== l || peer?.take(j) == true || j.optString("t") != "st") return
+        level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
+        if (j.optBoolean("cry")) ring(Alarm.CRY)
+        if (!micOk) ring(Alarm.MIC)
+        if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)
+        onChange?.invoke()
+    }
+
+    private var beats = 0
+    private val tick = object : Runnable { override fun run() {
+        if (!run) return
+        if (++beats % 2 == 0) tell(JSONObject().put("t", "ping"))
+        if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > LOST_MS) ring(Alarm.LOST)
+        if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
+        onChange?.invoke(); main.postDelayed(this, 1000)
+    } }
+    private fun tell(j: JSONObject) { link?.send(j) }
+
+    /* ---- commands from the screen ---- */
+    fun flip() = tell(JSONObject().put("t", "flip"))
+    fun sens(v: Int) { prefs.sens = v; tell(JSONObject().put("t", "sens").put("v", v)) }
+    fun sound(v: Boolean) { prefs.sound = v; applySound(); onChange?.invoke() }
+    private fun applySound() { try { audio?.setEnabled(true); audio?.setVolume(if (prefs.sound && alarm == null) 1.0 else 0.0) } catch (e: Exception) {} }
+
+    /* ---- alarm ---- */
+    fun ring(a: Alarm) {
+        val now = SystemClock.elapsedRealtime()
+        val cur = alarm
+        if (cur == a || now < (quietUntil[a] ?: 0L)) return
+        if (cur != null && a.ordinal > cur.ordinal) return      // the more serious one stays
+        alarm = a; applySound(); Notes.show(this, Notes.ALERT, Notes.alert(this, alarmText(a)))
+        if (player == null) {
+            val am = getSystemService(AudioManager::class.java); val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            try { if (am.getStreamVolume(AudioManager.STREAM_ALARM) < max * 0.6) am.setStreamVolume(AudioManager.STREAM_ALARM, (max * 0.7).toInt(), 0) } catch (e: Exception) {}
+            val at = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            for (type in intArrayOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION)) {
+                val u = RingtoneManager.getActualDefaultRingtoneUri(this, type) ?: RingtoneManager.getDefaultUri(type) ?: continue
+                val m = MediaPlayer()
+                try { m.setAudioAttributes(at); m.setDataSource(this, u); m.isLooping = true; m.prepare(); m.start(); player = m; break } catch (e: Exception) { m.release() }
+            }
+            @Suppress("DEPRECATION")
+            try { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 400), 0), at) } catch (e: Exception) {}
+        }
+        onChange?.invoke()
+    }
+    fun ok() {
+        val a = alarm ?: return
+        quietUntil[a] = SystemClock.elapsedRealtime() + when (a) { Alarm.CRY -> CRY_AGAIN_MS; Alarm.LOST, Alarm.MIC -> AGAIN_MS; Alarm.TEST -> 0; else -> 1_800_000L }
+        alarm = null; applySound(); Notes.hide(this, Notes.ALERT)
+        try { player?.stop() } catch (e: Exception) {}; player?.release(); player = null
+        try { @Suppress("DEPRECATION") getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) {}
+        onChange?.invoke()
+    }
+    fun alarmText(a: Alarm) = when (a) {
+        Alarm.CRY -> t("Bayi menangis", "Baby is crying"); Alarm.LOST -> t("Sambungan terputus", "Connection lost")
+        Alarm.MIC -> t("Mikrofon bayi bermasalah", "Baby microphone problem"); Alarm.BATTERY -> t("Bateri telefon bayi lemah", "Baby phone battery low")
+        Alarm.MY_BATTERY -> t("Bateri telefon ini lemah", "This phone's battery is low"); Alarm.TEST -> t("Ujian penggera", "Alarm test")
+    }
+    private fun status() { if (run) Notes.show(this, Notes.ON, Notes.running(this, ParentActivity::class.java, if (on) t("Mendengar bayi", "Listening to baby") else t("Tidak bersambung", "Not connected"))); onChange?.invoke() }
+
+    override fun onDestroy() {
+        run = false; inst = null; main.removeCallbacksAndMessages(null); ok()
+        link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
+        onChange?.invoke(); super.onDestroy()
+    }
+}

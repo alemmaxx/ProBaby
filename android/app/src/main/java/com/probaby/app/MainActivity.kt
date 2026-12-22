@@ -1,0 +1,41 @@
+package com.probaby.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
+
+class MainActivity : AppCompatActivity() {
+    override fun onResume() {
+        super.onResume()
+        // already running: go straight back to it
+        if (BabyService.inst != null) { startActivity(Intent(this, BabyActivity::class.java)); return }
+        if (ParentService.inst != null) { startActivity(Intent(this, ParentActivity::class.java)); return }
+        draw()
+    }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; draw() }
+
+    private fun draw() {
+        val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
+        val lang = txt("BM | EN", 14, C.SOFT, true).apply { text = if (p.en) "BM  |  [EN]" else "[BM]  |  EN"; setPadding(dp(14), dp(12), dp(14), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
+        r.addView(lang, lp(WRAP, WRAP).apply { gravity = Gravity.END })
+        r.addView(View(this), lp(1, 0, 0.6f))
+        r.addView(icon(R.drawable.ic_fg).apply { imageTintList = null; scaleX = 1.5f; scaleY = 1.5f }, lp(dp(110), dp(110)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        r.addView(txt("ProBaby", 34, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
+        r.addView(txt(t("Telefon ini untuk?", "This phone is for?"), 16, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
+        r.addView(View(this), lp(1, 0, 0.5f))
+        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { startActivity(Intent(this, BabyActivity::class.java)) }, lp(FILL, WRAP))
+        r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { startActivity(Intent(this, ParentActivity::class.java)) }, lp(FILL, WRAP, t = dp(14)))
+        r.addView(View(this), lp(1, 0, 1f))
+        r.addView(txt(t("Alat bantuan sahaja. Tetap jenguk bayi anda.", "A helper only. Keep checking on your baby."), 13, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
+        r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, C.SOFT).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
+        setContentView(r)
+    }
+    private fun card(ic: Int, a: String, b: String, bg: Int, fg: Int, on: () -> Unit): LinearLayout = row().apply {
+        background = tapBox(bg, 26); setPadding(dp(22), dp(22), dp(22), dp(22)); setOnClickListener { on() }
+        addView(icon(ic, fg), lp(dp(44), dp(44)))
+        addView(col().apply { addView(txt(a, 22, fg, true)); addView(txt(b, 14, fg).apply { alpha = .8f }) }, lp(0, WRAP, 1f, l = dp(18)))
+    }
+}
