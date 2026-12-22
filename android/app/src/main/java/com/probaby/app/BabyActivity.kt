@@ -77,7 +77,8 @@ class BabyActivity : AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
     private fun refresh() {
-        val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); return }
+        val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); if (ran && visible && ++gone > 2) off(); return }
+        ran = true; gone = 0
         s.preview.to = view; if (s.wantPreview == dim || !visible) s.wantPreview = visible && !dim
         if (front != s.mirrored) { front = s.mirrored; view?.setMirror(front) }
         val code = s.qr(); val n = s.parents; val kind = Net.kind(this)
@@ -98,8 +99,15 @@ class BabyActivity : AppCompatActivity() {
     private fun sleep() { dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
     private fun wake() { dim = false; dark.visibility = View.GONE; view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000); refresh() }
     /* a camera that is in use keeps running; one that nobody used is switched off */
-    private fun leave() { val s = BabyService.inst; if (s != null && !s.busy) { main.removeCallbacks(poll); stopService(Intent(this, BabyService::class.java)) }; goHome() }
-    private fun stop() { ask(t("Henti kamera?", "Stop camera?"), t("Henti", "Stop")) { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } }
+    private fun leave() { val s = BabyService.inst; if (s != null && !s.busy) { main.removeCallbacks(poll); stopService(Intent(this, BabyService::class.java)); goHome(); return }
+        if (s == null) { goHome(); return }
+        androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert).setTitle(t("Kamera masih jalan", "Camera is still on"))
+            .setPositiveButton(t("Henti", "Stop")) { _, _ -> off() }.setNegativeButton(t("Biar jalan", "Keep on")) { _, _ -> goHome() }.show() }
+    private fun off() { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() }
+    /* switched off from the parent phone or the notification: back to the first page */
+    private var ran = false; private var gone = 0
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); gone = 0; if (built && BabyService.inst == null && granted()) { ran = false; ContextCompat.startForegroundService(this, Intent(this, BabyService::class.java)) } }
+    private fun stop() { ask(t("Henti kamera?", "Stop camera?"), t("Henti", "Stop")) { off() } }
     override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
     override fun onStop() { super.onStop(); visible = false; BabyService.inst?.wantPreview = false }
     override fun onDestroy() { main.removeCallbacksAndMessages(null); BabyService.inst?.preview?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }

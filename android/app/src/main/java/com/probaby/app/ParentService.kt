@@ -129,6 +129,9 @@ class ParentService : Service() {
     override fun onTaskRemoved(i: Intent?) { if (!on && alarm == null && (!wasOn || seenLost)) stopSelf() }
     val busy get() = on || wasOn || alarm != null
     fun halt() { tell(JSONObject().put("t", "bye")); main.postDelayed({ stopSelf() }, 500) }
+    /* disconnect and switch the baby phone's camera off too */
+    private var leaving = false
+    fun babyOff() { leaving = true; tell(JSONObject().put("t", "off")); main.postDelayed({ stopSelf() }, 700) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
     private fun live() { after = null; on = true; wasOn = true; if (alarm == Alarm.LOST || alarm == Alarm.STOPPED) ok(); seenLost = false; quietUntil.remove(Alarm.LOST); status() }
@@ -140,7 +143,7 @@ class ParentService : Service() {
         on = false; status()
     }
     private fun msg(l: Line, j: JSONObject) {
-        if (link !== l || peer?.take(j) == true) return
+        if (leaving || link !== l || peer?.take(j) == true) return
         if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
         if (j.optString("t") == "log") { log = j.optJSONArray("a"); return }
         if (j.optString("t") != "st") return

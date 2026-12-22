@@ -61,7 +61,7 @@ class BabyService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this); Lang.en = prefs.en; Notes.channels(this); Notes.hide(this, Notes.AGAIN)
-        val n = Notes.running(this, BabyActivity::class.java, t("Telefon bayi aktif", "Baby phone is on"))
+        val n = Notes.running(this, BabyActivity::class.java, t("Telefon bayi aktif", "Baby phone is on"), BabyService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(Notes.ON, n)
         } catch (e: Exception) { again(); return }
@@ -82,12 +82,12 @@ class BabyService : Service() {
     private var up = false
     /* Android may close us to free memory and start us again without the camera and microphone.
        It must never look as if it works while it cannot hear: ask for one tap instead (the parent phone rings meanwhile). */
-    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (i?.action == "stop") { if (up) halt() else stopSelf(); return START_NOT_STICKY }; if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
     /* swiped away: go on only if there is work (a parent connected this session, or recording) */
     private var hadParent = false; val busy get() = clients.isNotEmpty() || hadParent || prefs.rec > 0
     override fun onTaskRemoved(i: Intent?) { if (up && clients.isEmpty() && !hadParent && prefs.rec == 0) stopSelf() }
     /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
-    fun halt() { clients.keys.toList().forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
+    fun halt(asked: Line? = null) { clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
     private fun again() { Notes.show(this, Notes.AGAIN, Notes.again(this)); stopSelf() }
 
     /* listen for parent phones; start again when the WiFi changes */
@@ -142,6 +142,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "off" -> halt(l)      // a parent phone switches this camera off
             "bye" -> if (clients.size == 1) hadParent = false
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
             "cool" -> { prefs.cool = j.optBoolean("on"); recorder.small = prefs.cool; motion.reset(); restartCam(); tune(); recording() }

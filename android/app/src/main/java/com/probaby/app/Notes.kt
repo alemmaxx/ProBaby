@@ -16,9 +16,10 @@ object Notes {
         nm.createNotificationChannel(NotificationChannel("alert", t("Amaran", "Alerts"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
     }
     private fun open(c: Context, a: Class<*>) = PendingIntent.getActivity(c, 0, Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
-    fun running(c: Context, a: Class<*>, text: String): Notification = NotificationCompat.Builder(c, "on").setSmallIcon(R.drawable.ic_moon)
+    fun running(c: Context, a: Class<*>, text: String, stop: Class<*>? = null): Notification = NotificationCompat.Builder(c, "on").setSmallIcon(R.drawable.ic_moon)
         .setContentTitle("ProBaby").setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open(c, a))
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).build()
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        .apply { if (stop != null) addAction(0, t("Henti", "Stop"), PendingIntent.getService(c, 2, Intent(c, stop).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)) }.build()
     fun again(c: Context): Notification = NotificationCompat.Builder(c, "alert").setSmallIcon(R.drawable.ic_bell)
         .setContentTitle(t("Kamera bayi terhenti", "Baby camera stopped")).setContentText(t("Sentuh untuk sambung", "Tap to resume")).setPriority(NotificationCompat.PRIORITY_MAX)
         .setAutoCancel(true).setContentIntent(open(c, BabyActivity::class.java)).build()

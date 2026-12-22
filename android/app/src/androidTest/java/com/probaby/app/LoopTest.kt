@@ -207,6 +207,14 @@ class LoopTest {
         ui { ParentService.inst!!.onTaskRemoved(null) }; Thread.sleep(800); assertNotNull(ParentService.inst)
         ui { ParentService.inst!!.ok() }; Thread.sleep(16000); assertNull(ParentService.inst!!.alarm); assertNull(BabyService.inst)
         ui { ParentService.inst!!.onTaskRemoved(null) }; until("closed", 5) { ParentService.inst == null }
+        // disconnect from the parent phone and switch the baby camera off with it
+        go(BabyActivity::class.java); until("baby again", 15) { BabyService.inst != null }; BabyService.inst!!.checkSilence = false; until("wifi again", 40) { !BabyService.inst!!.qr().contains("|0.0.0.0|") }
+        Prefs(c).pair = Pair.parse(BabyService.inst!!.qr())!!; go(ParentActivity::class.java); until("connected again", 60) { ParentService.inst?.on == true }; Thread.sleep(2000)
+        tap("Henti"); Thread.sleep(1500); shot("19-stop")
+        until("camera off pressed", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Putus & matikan kamera") || pressText(ins.uiAutomation.rootInActiveWindow, "PUTUS & MATIKAN KAMERA") }
+        until("both off", 10) { ParentService.inst == null && BabyService.inst == null }
+        // and with the Stop button of the notification on the baby phone
+        go(BabyActivity::class.java); until("baby on", 15) { BabyService.inst != null }; Thread.sleep(2500); c.startService(Intent(c, BabyService::class.java).setAction("stop")); until("baby off", 8) { BabyService.inst == null }
     }
 }
 object LogicTone { fun cry(): ShortArray { var ph = 0.0; return ShortArray(48000 * 5) { val t = it / 48000.0; ph += 2 * Math.PI * 420 * (1 + 0.1 * Math.sin(5.6 * t)) / 48000; var v = 0.0; for (h in 1..6) v += Math.sin(ph * h) / h; (if (t % 1.5 < 1.0) 3500 * v else 0.0).toInt().toShort() } } }

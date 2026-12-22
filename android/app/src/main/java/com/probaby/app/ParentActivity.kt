@@ -94,7 +94,7 @@ class ParentActivity : AppCompatActivity() {
         bRec = IconBtn(this, R.drawable.ic_rec, t("Rakaman", "Record")) { startActivity(Intent(this, RecActivity::class.java)) }
         line(bVideo, bSound, bTalk, bLight)
         line(bSleep, bRec, IconBtn(this, R.drawable.ic_more, t("Lagi", "More")) { moreSheet() },
-            IconBtn(this, R.drawable.ic_stop, t("Henti", "Stop")) { if (empty) finish() else ask(t("Henti mendengar bayi?", "Stop listening to baby?"), t("Henti", "Stop")) { ParentService.inst?.halt(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() } })
+            IconBtn(this, R.drawable.ic_stop, t("Henti", "Stop")) { if (empty) finish() else stopAsk() })
         f.addView(r, FrameLayout.LayoutParams(FILL, FILL)); root = f
         alarm = col().apply { gravity = Gravity.CENTER; setBackgroundColor(C.ROSE); setPadding(dp(28), 0, dp(28), 0); isClickable = true; visibility = View.GONE
             addView(icon(R.drawable.ic_bell, C.NIGHT), lp(dp(96), dp(96)))
@@ -116,6 +116,14 @@ class ParentActivity : AppCompatActivity() {
 
     private val camName get() = prefs.pair?.let { p -> prefs.cams().firstOrNull { it.pair.id == p.id }?.name } ?: ""
     /* saved baby phones: tap one to listen to it */
+    /* two ways to stop: only this phone, or the baby phone's camera as well */
+    private fun stopAsk() {
+        val s = ParentService.inst; fun out() { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() }
+        val b = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert).setTitle(t("Putuskan kamera?", "Disconnect camera?"))
+            .setPositiveButton(t("Putus", "Disconnect")) { _, _ -> ParentService.inst?.halt(); out() }.setNegativeButton(t("Batal", "Cancel"), null)
+        if (s?.on == true) b.setNeutralButton(t("Putus & matikan kamera", "Disconnect & camera off")) { _, _ -> ParentService.inst?.babyOff(); out() }
+        b.show()
+    }
     private fun camSheet() {
         val cams = prefs.cams(); val rows = HashMap<String, TextView>(); val find = Finder(this) { paintCams(rows) }
         open(t("Kamera bayi", "Baby cameras")) {
@@ -125,6 +133,7 @@ class ParentActivity : AppCompatActivity() {
                     addView(icon(R.drawable.ic_more, C.SOFT).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = t("Ubah", "Edit") + " " + k.name; setOnClickListener { editCam(k) } }, lp(dp(48), dp(48))) }, lp(FILL, WRAP, b = dp(6))) }
             if (cams.isEmpty()) addView(txt(t("Belum ada kamera", "No camera yet"), 16, C.SOFT), lp(FILL, WRAP, b = dp(6)))
             addView(big(t("+ Tambah kamera", "+ Add camera"), C.LAMP, C.NIGHT) { close(); scanNow() }, lp(FILL, WRAP, t = dp(8)))
+            if (ParentService.inst != null) addView(big(t("Putuskan", "Disconnect"), C.CARD2, C.CREAM) { close(); stopAsk() }, lp(FILL, WRAP, t = dp(8)))
         }
         finder = find; find.start(cams.filter { it.pair.id != prefs.pair?.id || ParentService.inst?.on != true }); paintCams(rows)
     }
