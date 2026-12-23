@@ -77,7 +77,7 @@ class BabyActivity : AppCompatActivity() {
             addView(icon(R.drawable.ic_moon, 0xFF5A4630.toInt()), lp(dp(40), dp(40))) ; addView(txt(t("Aktif · sentuh", "On · tap"), 13, 0xFF5A5A66.toInt()), lp(WRAP, WRAP, t = dp(12))) }
         f.addView(dark, FrameLayout.LayoutParams(FILL, FILL))
         lamp = col().apply { gravity = Gravity.CENTER; setBackgroundColor(0xFFFF7A2E.toInt()); visibility = View.GONE; isClickable = true; contentDescription = t("Tutup lampu malam", "Night light off"); setOnClickListener { BabyService.inst?.glow(false); refresh() }
-            addView(txt(t("Sentuh untuk tutup", "Tap to switch off"), 13, 0xFFB8501A.toInt())) }
+            addView(txt(t("Sentuh untuk tutup", "Tap to switch off"), 13, 0xFFB8501A.toInt()).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP)) }
         f.addView(lamp, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
