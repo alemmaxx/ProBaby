@@ -60,6 +60,8 @@ class Prefs(c: Context) {
     var zone get() = p.getString("zone", "") ?: ""; set(v) { p.edit().putString("zone", v).apply() }
     /* the crying alarm on this phone; warnings (line lost, battery, microphone) always ring */
     var quiet get() = p.getBoolean("quiet", false); set(v) { p.edit().putBoolean("quiet", v).apply() }
+    /* this phone's picture-in-picture does not work: use our own window */
+    var noPip get() = p.getBoolean("nopip", false); set(v) { p.edit().putBoolean("nopip", v).apply() }
     var sens get() = p.getInt("sens", 1); set(v) { p.edit().putInt("sens", v).apply() }
     var sound get() = p.getBoolean("sound", true); set(v) { p.edit().putBoolean("sound", v).apply() }
 }

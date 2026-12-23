@@ -41,7 +41,7 @@ class BabyService : Service() {
     private fun thinner() { val now = SystemClock.elapsedRealtime()
         if (thin) { if (vh == 0 || now - thinAt > 60_000 && vh > 500) { thin = false; blurAt = 0; tune() }; return }
         if (why != "bandwidth" || vh !in 1..360) { blurAt = 0; return }
-        if (blurAt == 0L) blurAt = now else if (now - blurAt > 5000) { thin = true; thinAt = now; tune() } }
+        if (blurAt == 0L) blurAt = now else if (now - blurAt > 3000) { thin = true; thinAt = now; tune() } }
     private fun measure() { thinner(); val c = clients.values.firstOrNull { it.video }; val pc = c?.let { it.peer?.pc ?: (it.link as? Far)?.pc }; if (pc == null) { vh = 0; vf = 0; why = ""; return }
         try { pc.getStats { r -> r.statsMap.values.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" }?.let { x -> val a = (x.members["frameHeight"] as? Number)?.toInt() ?: 0; val b = (x.members["frameWidth"] as? Number)?.toInt() ?: 0
             vh = minOf(a, b); vf = (x.members["framesPerSecond"] as? Number)?.toInt() ?: 0; why = x.members["qualityLimitationReason"] as? String ?: "" } } } catch (e: Exception) {} }

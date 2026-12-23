@@ -137,14 +137,22 @@ class ParentActivity : AppCompatActivity() {
     private fun floating() { val v = view ?: return; val s = ParentService.inst; if (s?.on != true || !video || v.width == 0) { ready {}; return }
         close(); videoAt = android.os.SystemClock.elapsedRealtime()
         floatAt = android.os.SystemClock.elapsedRealtime()
-        val ok = try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(v.width, v.height)).build()) } catch (e: Exception) { false }
-        if (!ok) { floatAt = 0; Toast.makeText(this, t("Benarkan Picture-in-picture", "Allow Picture-in-picture"), Toast.LENGTH_LONG).show()
-            try { startActivity(Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) {} } }
+        if (prefs.noPip) { boxed(); return }
+        val wide = v.width; val high = v.height; pipOk = false
+        val ok = try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(wide, high)).build()) } catch (e: Exception) { false }
+        // some phones refuse, or say yes and do nothing: then our own window, from now on
+        if (!ok) { floatAt = 0; prefs.noPip = true; boxed() }
+        else window.decorView.postDelayed({ if (!pipOk && !isInPictureInPictureMode && !isFinishing) { floatAt = 0; prefs.noPip = true; if (visible) boxed() } }, 2000) }
+    private var pipOk = false; private var wantBox = false
+    private fun boxed() { val v = view ?: return; val s = ParentService.inst ?: return
+        if (!android.provider.Settings.canDrawOverlays(this)) { wantBox = true; Toast.makeText(this, t("Hidupkan ProBaby, kemudian kembali", "Switch on ProBaby, then go back"), Toast.LENGTH_LONG).show()
+            try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { wantBox = false }; return }
+        wantBox = false; if (v.width > 0 && v.height > 0 && s.float(v.width / v.height.toFloat(), look.lift)) moveTaskToBack(true) }
     companion object { private var floatAt = 0L
         /* true once, right after the video went into the small window */
         fun justFloated(): Boolean { val y = floatAt > 0 && android.os.SystemClock.elapsedRealtime() - floatAt < 5000; floatAt = 0; return y } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (!built) return
-        pip = on; if (on) close(); whole(on); page.setPadding(dp(if (on) 0 else 18), dp(if (on) 0 else 14), dp(if (on) 0 else 18), dp(if (on) 0 else 16))
+        pip = on; if (on) { pipOk = true; close() }; whole(on); page.setPadding(dp(if (on) 0 else 18), dp(if (on) 0 else 14), dp(if (on) 0 else 18), dp(if (on) 0 else 16))
         (stage.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (on) 0 else 12); stage.requestLayout(); zoom(look.zoom, look.cx, look.cy); refresh() }
 
     /* ---- sheets from the bottom ---- */
@@ -273,6 +281,7 @@ class ParentActivity : AppCompatActivity() {
         bTalk.set(s.talking, if (s.locked) t("Tamat", "End") else t("Cakap", "Talk")); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
         // on data the video closes by itself after 2 minutes
         if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > (if (pip) 900_000 else 120_000)) video = false
+        if (s.box != null) return      // the small window has the picture
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
         status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else when (s.told) { ParentService.Alarm.LOST -> t("Terputus · menyambung…", "Lost · connecting…"); ParentService.Alarm.STOPPED -> t("Telefon bayi ditutup", "Baby phone is off"); else -> t("Menyambung…", "Connecting…") }
@@ -292,7 +301,7 @@ class ParentActivity : AppCompatActivity() {
         recBtn.visibility = if (live && !pip && zoneBox == null) View.VISIBLE else View.GONE; if (recBtn.isSelected != s.recNow) { recBtn.isSelected = s.recNow; recBtn.background = tapBox(if (s.recNow) 0xFFE5484D.toInt() else 0x99131A2B.toInt(), 12); (recBtn.getChildAt(1) as TextView).text = if (s.recNow) t("Henti", "Stop") else t("Rakam", "Rec") }
         // tells a weak line from a busy phone
         val slow = s.vf in 1..9 || s.vh in 1..300; netTx.visibility = if (live && !pip && s.vh > 0) View.VISIBLE else View.GONE
-        netTx.text = (if (slow && s.vw == "cpu") t("Telefon bayi sibuk · ", "Baby phone busy · ") else if (slow && s.vw == "bandwidth") (if (s.isFar) t("Data lemah · ", "Weak data · ") else t("WiFi lemah · ", "Weak WiFi · ")) else "") + "${s.vh}p · ${s.vf} fps"; netTx.setTextColor(if (slow) C.LAMP else C.CREAM)
+        netTx.text = (if (slow && s.vw == "cpu") t("Telefon bayi sibuk · ", "Baby phone busy · ") else if (slow && s.vw == "bandwidth") t("Isyarat lemah · ", "Weak signal · ") else "") + "${s.vh}p · ${s.vf} fps"; netTx.setTextColor(if (slow) C.LAMP else C.CREAM)
         cover.text = when {
             s.on && !video -> if (prefs.quiet) t("Video tutup\nAlarm tutup", "Video off\nAlarm off") else t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")
@@ -314,7 +323,7 @@ class ParentActivity : AppCompatActivity() {
         view?.visibility = if (a == null) View.VISIBLE else View.INVISIBLE
     }
     private val poll = object : Runnable { override fun run() { if (!visible) return; if (built) { refresh(); ParentService.inst?.let { bar.push(if (it.on) it.level else 0) } }; window.decorView.postDelayed(this, 400) } }
-    override fun onStart() { super.onStart(); visible = true; ParentService.inst?.retry(); window.decorView.post(poll) }
-    override fun onStop() { super.onStop(); visible = false; if (finder != null) close(); ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.watching = false }
+    override fun onStart() { super.onStart(); visible = true; ParentService.inst?.unfloat(); if (wantBox) window.decorView.postDelayed({ if (wantBox && visible) { if (android.provider.Settings.canDrawOverlays(this)) boxed() else wantBox = false } }, 1200); ParentService.inst?.retry(); window.decorView.post(poll) }
+    override fun onStop() { super.onStop(); visible = false; if (finder != null) close(); ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.let { if (it.box == null) it.watching = false } }
     override fun onDestroy() { ParentService.inst?.video?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
 }

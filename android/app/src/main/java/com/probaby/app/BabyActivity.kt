@@ -27,7 +27,7 @@ class BabyActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
-    private lateinit var qrBox: LinearLayout
+    private lateinit var qrBox: LinearLayout; private lateinit var mute: TextView
     private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
     private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (granted()) begin() else denied() }
@@ -36,7 +36,7 @@ class BabyActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Lang.en = Prefs(this).en
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (granted()) begin() else ask.launch(if (Build.VERSION.SDK_INT >= 33) need + Manifest.permission.POST_NOTIFICATIONS else need)
+        if (granted()) begin() else ask.launch(need)     // no notifications on the baby phone, so that permission is never asked
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (dim) wake() else leave() } })
     }
     private fun denied() = setContentView(col().apply {
@@ -55,6 +55,7 @@ class BabyActivity : AppCompatActivity() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
         status = txt("", 19, C.CREAM, true); r.addView(row().apply { addView(backArrow { leave() }); addView(status, lp(0, WRAP, 1f)) })
         hint = txt("", 14, C.SOFT); r.addView(hint, lp(FILL, WRAP, t = dp(2)))
+        mute = txt(t("Buang notification", "Remove notification") + " ›", 14, C.LAMP, true).apply { setPadding(0, dp(8), 0, dp(8)); visibility = View.GONE; setOnClickListener { android.widget.Toast.makeText(context, t("Tutup suis ini", "Switch this off"), android.widget.Toast.LENGTH_LONG).show(); try { startActivity(Notes.hidePage(context)) } catch (e: Exception) {} } }; r.addView(mute, lp(WRAP, WRAP))
         val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }
         r.addView(stage, lp(FILL, 0, 1f, t = dp(12), b = dp(12)))
         Rtc.init(this)
@@ -77,6 +78,7 @@ class BabyActivity : AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
     private fun refresh() {
+        mute.visibility = if (Notes.shows(this)) View.VISIBLE else View.GONE
         val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); if (ran && visible && ++gone > 2) off(); return }
         ran = true; gone = 0
         s.preview.to = view; if (s.wantPreview == dim || !visible) s.wantPreview = visible && !dim

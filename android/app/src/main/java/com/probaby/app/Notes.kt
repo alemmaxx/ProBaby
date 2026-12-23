@@ -18,6 +18,7 @@ object Notes {
     }
     /* Android demands a "running" note for an app that works in the background; only the person can switch it off, once, on this settings page. Alarms have their own channel. */
     fun hidden(c: Context) = c.getSystemService(NotificationManager::class.java).getNotificationChannel("on")?.importance == NotificationManager.IMPORTANCE_NONE
+    fun shows(c: Context) = !hidden(c) && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     fun hidePage(c: Context) = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "on")
     private fun open(c: Context, a: Class<*>) = PendingIntent.getActivity(c, 0, Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
     fun running(c: Context, a: Class<*>, text: String, stop: Class<*>? = null): Notification = NotificationCompat.Builder(c, "on").setSmallIcon(R.drawable.ic_moon)

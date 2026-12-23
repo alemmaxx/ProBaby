@@ -140,6 +140,10 @@ class ParentService : Service() {
     fun babyOff() { leaving = true; sides.forEach { it.close(true) }; sides = emptyList(); tell(JSONObject().put("t", "off")); main.postDelayed({ stopSelf() }, 700) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
+    /* our own floating window */
+    var box: FloatBox? = null; private set
+    fun float(shape: Float, lift: Float): Boolean { unfloat(); box = try { FloatBox(this, shape, lift) } catch (e: Exception) { null }; return box != null }
+    fun unfloat() { val b = box ?: return; box = null; b.close(); watching = false }
     private fun live() { on = true; wasOn = true; told = null; for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, "")); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
@@ -283,7 +287,7 @@ class ParentService : Service() {
     private fun status() { onChange?.invoke() }
 
     override fun onDestroy() {
-        run = false; copier?.close(); inst = null; main.removeCallbacksAndMessages(null); ok()
+        run = false; copier?.close(); box?.close(); box = null; inst = null; main.removeCallbacksAndMessages(null); ok()
         sides.forEach { it.close(false) }; link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
         onChange?.invoke(); super.onDestroy()
     }
