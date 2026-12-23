@@ -24,7 +24,7 @@ class Finder(c: Context, private val changed: () -> Unit) {
     companion object {
         /* the right key must answer, not just any phone at that address */
         private fun hello(ip: String, port: Int, key: String): Boolean {
-            val s = Socket(); try { s.connect(InetSocketAddress(ip, port), 1500) } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; return false }
+            val s = Socket(); Net.pin(s); try { s.connect(InetSocketAddress(ip, port), 1500) } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; return false }
             val w = CountDownLatch(1); var ok = false
             val l = Link(s, false, Wire.unb64(key), { _, _ -> ok = true; w.countDown() }, { _, _ -> }, { w.countDown() }, "file"); l.start(); w.await(4, TimeUnit.SECONDS); l.close(); return ok
         }
@@ -38,7 +38,7 @@ class Finder(c: Context, private val changed: () -> Unit) {
             if (!Meet.ready(c)) return false
             val w = CountDownLatch(1); var ok = false; val h = Handler(Looper.getMainLooper()); var m: Meet? = null
             h.post { try { m = Meet(c, p.key).also { it.ping { ok = true; w.countDown() } } } catch (e: Exception) { w.countDown() } }
-            w.await(8, TimeUnit.SECONDS); h.post { m?.stop() }; return ok
+            w.await(12, TimeUnit.SECONDS); h.post { m?.stop() }; return ok
         }
     }
 }

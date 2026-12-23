@@ -86,6 +86,7 @@ class BabyActivity : AppCompatActivity() {
         had = n
         status.text = when { kind == null -> t("Tiada internet", "No internet"); n > 0 -> t("Bersambung", "Connected") + " · $n"; else -> t("Sedia", "Ready") + " · $kind" }
         status.setTextColor(if (kind == null) C.ROSE else if (n > 0) C.MINT else C.CREAM)
+        if (kind != null && s.unreachable) { status.append(t(" · Tiada internet", " · No internet")); status.setTextColor(C.ROSE) }
         if (s.recState == "WRITING") status.append(t(" · Merakam", " · Recording"))
         val (b, ch) = battery(this)
         hint.text = if (!ch) t("Bateri $b% · Cas", "Battery $b% · Charge") else if (n > 0 && android.os.SystemClock.elapsedRealtime() / 6000 % 2 == 0L) t("App boleh ditutup", "App can be closed") else t("Jauhkan wayar dari bayi", "Keep cable away from baby")

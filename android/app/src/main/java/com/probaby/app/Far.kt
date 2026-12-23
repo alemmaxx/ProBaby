@@ -35,34 +35,43 @@ class Meet(c: Context, private val key: String) {
             f.firestoreSettings = FirebaseFirestoreSettings.Builder(f.firestoreSettings).setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build()
             f.also { db = it }
         }
+        /* the network changed: drop the old connection to the meeting place now, instead of waiting up to a minute for it to die */
+        fun fresh() { val f = db ?: return; f.disableNetwork().addOnCompleteListener { f.enableNetwork() } }
     }
     private val room = MessageDigest.getInstance("SHA-256").digest("room|$key".toByteArray()).joinToString("") { "%02x".format(it) }.take(40)
     private val doc = open(c).collection("rooms").document(room)
     private var reg: ListenerRegistration? = null
     private fun box(from: Boolean, id: String) = Wire(Wire.unb64(key), "meet", id, from)
 
-    /* parent: leave a note, wait for the reply */
-    fun ask(id: String, sdp: String, reply: (String) -> Unit) {
-        doc.set(mapOf("o" to box(false, id).seal(sdp), "oi" to id, "at" to FieldValue.serverTimestamp()))
-        reg = doc.addSnapshotListener { s, _ -> if (s?.getString("ai") == id) try { reply(box(false, id).open(s.getString("a")!!)) } catch (e: Exception) {} }
+    private val main = Handler(Looper.getMainLooper()); private var stopped = false
+    /* a listener that ends with an error is dead for good, so start a new one */
+    private fun follow(state: ((Boolean) -> Unit)? = null, on: (com.google.firebase.firestore.DocumentSnapshot) -> Unit) {
+        if (stopped) return
+        reg?.remove(); reg = doc.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
+            if (stopped) return@addSnapshotListener
+            if (e != null) { android.util.Log.i("pbfar", "meet error ${e.code}"); state?.invoke(false); main.postDelayed({ follow(state, on) }, 5000) }
+            else if (s != null) { state?.invoke(!s.metadata.isFromCache); on(s) } }
     }
-    /* baby: wait for notes */
-    fun listen(on: (String, String) -> Unit) {
+    /* parent: leave a note, wait for the reply. sent = the note has really reached the meeting place */
+    fun ask(id: String, sdp: String, sent: () -> Unit = {}, reply: (String) -> Unit) {
+        doc.set(mapOf("o" to box(false, id).seal(sdp), "oi" to id, "at" to FieldValue.serverTimestamp())).addOnSuccessListener { sent() }
+        var got = false
+        follow { s -> if (!got && s.getString("ai") == id) try { val a = box(false, id).open(s.getString("a")!!); got = true; reply(a) } catch (e: Exception) {} }
+    }
+    /* baby: wait for notes; state tells whether the meeting place can be reached */
+    fun listen(state: (Boolean) -> Unit, on: (String, String) -> Unit) {
         var last = ""; var asked = ""
-        reg = doc.addSnapshotListener { s, _ ->
-            s ?: return@addSnapshotListener
+        follow(state) { s ->
             // "are you there?" from the parent's camera list
             val q = s.getString("p"); if (q != null && q != asked && s.getString("pa") != q) { asked = q; doc.set(mapOf("pa" to q, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
-            val id = s.getString("oi") ?: return@addSnapshotListener
-            if (id == last || s.getString("ai") == id) return@addSnapshotListener
-            last = id; android.util.Log.i("pbfar", "baby: note found")
-            try { on(id, box(true, id).open(s.getString("o")!!)) } catch (e: Exception) {}
+            val id = s.getString("oi")
+            if (id != null && id != last && s.getString("ai") != id) { last = id; android.util.Log.i("pbfar", "baby: note found"); try { on(id, box(true, id).open(s.getString("o")!!)) } catch (e: Exception) {} }
         }
     }
     /* parent: is this baby phone reachable over the internet? */
     fun ping(yes: () -> Unit) { val id = Wire.random(9); reg = doc.addSnapshotListener { s, _ -> if (s?.getString("pa") == id) yes() }; doc.set(mapOf("p" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
     fun answer(id: String, sdp: String) { doc.set(mapOf("a" to box(true, id).seal(sdp), "ai" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
-    fun stop() { reg?.remove(); reg = null }
+    fun stop() { stopped = true; reg?.remove(); reg = null }
 }
 
 /* Picture, sound and commands straight between the phones over the internet. Use on the main thread. */
@@ -88,7 +97,7 @@ class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, p
     })!!
     /* gives up after 30 s without a connection, or 12 s of silence later */
     private val watch = object : Runnable { override fun run() { if (closed) return
-        if (SystemClock.elapsedRealtime() - heard > (if (ready) 12_000 else 22_000)) close() else main.postDelayed(this, 1000) } }
+        if (SystemClock.elapsedRealtime() - heard > (if (ready) 12_000 else 30_000)) close() else main.postDelayed(this, 1000) } }
     init { main.postDelayed(watch, 1000) }
 
     private fun done() { val g = gathered; gathered = null; if (!closed) g?.invoke() }
@@ -96,7 +105,7 @@ class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, p
     private fun local(d: SessionDescription, cb: (String) -> Unit) = main.post {
         if (closed) return@post
         gathered = { cb(pc.localDescription.description) }
-        pc.setLocalDescription(Rtc.Sdp(), d); main.postDelayed({ done() }, 4000)
+        pc.setLocalDescription(Rtc.Sdp(), d); main.postDelayed({ done() }, 2500)
     }
     fun offer(cb: (String) -> Unit) {
         val rx = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)

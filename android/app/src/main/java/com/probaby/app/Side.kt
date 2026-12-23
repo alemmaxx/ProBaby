@@ -37,7 +37,7 @@ class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pai
         if (run) SystemClock.sleep(2000)
     } }
     private fun lan(): Socket? { if (ParentService.farOnly) return null
-        fun dial(ip: String, port: Int): Socket? { val k = Socket(); return try { k.connect(InetSocketAddress(ip, port), 3000); k } catch (e: Exception) { try { k.close() } catch (x: Exception) {}; null } }
+        fun dial(ip: String, port: Int): Socket? { val k = Socket(); Net.pin(k); return try { k.connect(InetSocketAddress(ip, port), 3000); k } catch (e: Exception) { try { k.close() } catch (x: Exception) {}; null } }
         if (pair.ip != Net.NONE) dial(pair.ip, pair.port)?.let { return it }
         if (!run) return null
         val (h, p) = Net.find(s, pair.id) ?: return null; val k = dial(h, p) ?: return null
@@ -46,7 +46,7 @@ class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pai
         val end = CountDownLatch(1); val meet = Meet(s, pair.key); var up = false; var reply = false
         main.post { if (!run) { end.countDown(); return@post }
             val f = Far(Rtc.parent, { track(it) }, { up = true; meet.stop(); hello(); live() }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() }); link = f; val id = Wire.random(12)
-            f.offer { sdp -> meet.ask(id, sdp) { a -> reply = true; f.accept(a) } }; main.postDelayed({ if (!reply && !up) f.close() }, 14_000) }
+            f.offer { sdp -> meet.ask(id, sdp) { a -> reply = true; f.accept(a) } }; main.postDelayed({ if (!reply && !up) f.close() }, 25_000) }
         while (!end.await(10, TimeUnit.SECONDS)) { if (!run) break; if (Net.wifiIp() != null) lan()?.let { try { it.close() } catch (e: Exception) {}; link?.close() } }
         main.post { meet.stop() }
         if (up) { fails = 0; next = 0 } else { val n = fails++; next = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(300_000L, 15_000L shl minOf(n - 3, 5)) }

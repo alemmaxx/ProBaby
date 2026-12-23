@@ -294,7 +294,8 @@ class ParentActivity : AppCompatActivity() {
             else -> when (s.trouble) {
                 ParentService.Trouble.PRO -> t("Data perlu Pro", "Data needs Pro")
                 ParentService.Trouble.DATA -> t("Rangkaian menyekat data\nCuba WiFi atau telco lain", "The network blocks data\nTry WiFi or another telco")
-                ParentService.Trouble.AWAY -> t("Telefon bayi tiada\nBuka ProBaby di telefon bayi", "Baby phone not found\nOpen ProBaby on the baby phone")
+                ParentService.Trouble.AWAY -> t("Telefon bayi tidak menjawab\nSemak ProBaby dan WiFi di telefon bayi", "Baby phone does not answer\nCheck ProBaby and WiFi on the baby phone")
+                ParentService.Trouble.OFFLINE -> t("Telefon ini tiada internet\nSemak data", "This phone has no internet\nCheck mobile data")
                 ParentService.Trouble.NO_WIFI -> t("Sambung WiFi dulu", "Connect to WiFi first")
                 ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tiada\nGuna WiFi sama", "Baby phone not found\nUse the same WiFi")
                 ParentService.Trouble.BLOCKED -> t("Buka ProBaby di telefon bayi\nMasih gagal? Cuba WiFi lain", "Open ProBaby on baby phone\nStill failing? Try another WiFi")

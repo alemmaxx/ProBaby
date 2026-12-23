@@ -1,6 +1,7 @@
 package com.probaby.app
 
 import android.os.Looper
+import android.os.SystemClock
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -56,6 +57,9 @@ class LoopTest {
         tap("Kembali"); Thread.sleep(1500); assertTrue(find(ins.uiAutomation.rootInActiveWindow, "Telefon ini untuk?")); assertTrue(ParentService.inst!!.on); shot("3c-home")
         // home WiFi is back: changes over by itself, and the saved address is learned
         sh("svc wifi enable"); until("over to WiFi", 90) { ParentService.inst!!.let { it.on && !it.isFar } }; assertFalse(Prefs(c).pair!!.ip == Net.NONE)
+        // leaving home while connected: the WiFi goes away, the phones find each other over data by themselves
+        val left = SystemClock.elapsedRealtime(); sh("svc wifi disable"); until("left home, back over data", 90) { ParentService.inst!!.let { it.on && it.isFar } }; android.util.Log.i("pbfar", "left home: back after ${(SystemClock.elapsedRealtime() - left) / 1000} s")
+        sh("svc wifi enable"); until("home again", 90) { ParentService.inst!!.let { it.on && !it.isFar } }
         // a new QR locks the old phone out
         val oldKey = Prefs(c).pair!!; ui { BabyService.inst!!.renew() }; Thread.sleep(6000); assertFalse(ParentService.inst!!.on); assertFalse(Finder.wifi(c, oldKey)); assertFalse(BabyService.inst!!.qr().contains(oldKey.key))
         ui { ParentService.inst!!.ok(); c.stopService(Intent(c, ParentService::class.java)) }; ui { Prefs(c).forget(oldKey.id) }; Thread.sleep(1500); go(BabyActivity::class.java); Thread.sleep(1500)

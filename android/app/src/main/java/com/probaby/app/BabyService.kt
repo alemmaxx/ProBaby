@@ -96,8 +96,8 @@ class BabyService : Service() {
         }
         Rtc.baby.onClean = { a, n1, r, c -> recorder.pcm(a, n1, r, c) }
         inst = this
-        hold = Net.Hold(this) { main.post { serve() } }
-        serve(); main.post(tick); meeting(); recording()
+        hold = Net.Hold(this) { main.post { serve(); main.removeCallbacks(moved); main.postDelayed(moved, 1500) } }; hold.away(true)
+        serve(); main.post(tick); main.post(renewMeet); recording()
     }
     private var up = false
     /* Android may close us to free memory and start us again without the camera and microphone.
@@ -137,10 +137,16 @@ class BabyService : Service() {
     }
 
     /* wait for the parent on the internet too */
+    private var online = false; private var offAt = 0L
+    /* the parents cannot reach this phone from outside the home */
+    val unreachable get() = !online && offAt > 0 && SystemClock.elapsedRealtime() - offAt > 20_000
+    private val moved = Runnable { if (inst === this) { Meet.fresh(); meeting() } }
+    /* a fresh listener now and then, in case the old one has died without a word */
+    private val renewMeet = object : Runnable { override fun run() { if (inst !== this@BabyService) return; if (calls.isEmpty()) meeting(); main.postDelayed(this, 1_800_000) } }
     private fun meeting() {
         meet?.stop(); meet = null
         if (inst !== this || !Meet.ready(this)) return
-        meet = Meet(this, prefs.babyKey).also { m -> m.listen { id, sdp ->
+        meet = Meet(this, prefs.babyKey).also { m -> m.listen({ ok -> if (ok) { online = true; offAt = 0 } else if (online || offAt == 0L) { online = false; offAt = SystemClock.elapsedRealtime() } }) { id, sdp ->
             if (inst !== this || calls.size >= 4) return@listen
             val f = Far(Rtc.baby, { t -> voices(t) }, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
             f.answer(sdp, listOf(vTrack, aTrack)) { a -> Rtc.quality(f.pc, level, true); m.answer(id, a) }
@@ -151,11 +157,12 @@ class BabyService : Service() {
         if (inst !== this || l.closed) { l.close(); return }
         if (clients.size >= 4) { l.close(); return }
         if (clients.isEmpty()) { cry.reset(); val now = SystemClock.elapsedRealtime(); micSince = now; lastPcm = now; lastReal = now }
+        if (l is Link) hold.away(false)     // a phone in the same home: stay on the WiFi, even one without internet
         val c = Client(l); clients[l] = c; hadParent = true; recording()   // the connection takes over the microphone
         if (l is Link) c.peer = Peer(Rtc.baby, l, { t -> voices(t) }, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer(); main.postDelayed({ tune() }, 1500) }
         onChange?.invoke()
     }
-    private fun left(l: Line) { val c = clients.remove(l) ?: return; c.peer?.close(); camera(); main.postDelayed({ recording() }, 700); onChange?.invoke() }
+    private fun left(l: Line) { val c = clients.remove(l) ?: return; if (inst === this) hold.away(clients.keys.none { it is Link }); c.peer?.close(); camera(); main.postDelayed({ recording() }, 700); onChange?.invoke() }
     private fun msg(l: Line, j: JSONObject) {
         val c = clients[l] ?: return
         if (c.peer?.take(j) == true) return

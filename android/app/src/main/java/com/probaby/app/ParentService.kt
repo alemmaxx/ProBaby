@@ -24,7 +24,7 @@ import java.net.Socket
 class ParentService : Service() {
     companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val CRY_AGAIN_MS = 120_000L }
     enum class Alarm { CRY, LOST, STOPPED, MIC, BATTERY, MY_BATTERY, TEST }
-    enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO, AWAY }
+    enum class Trouble { NONE, OFFLINE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO, AWAY }
     private val main = Handler(Looper.getMainLooper())
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
     @Volatile private var run = true; @Volatile private var link: Line? = null; private var peer: Peer? = null
@@ -55,7 +55,7 @@ class ParentService : Service() {
         val n = Notes.running(this, ParentActivity::class.java, t("Mendengar bayi", "Listening to baby"))
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(Notes.ON, n) } catch (e: Exception) {}
         awake = Awake(this); Rtc.init(this); inst = this
-        hold = Net.Hold(this) { retry() }
+        hold = Net.Hold(this) { retry(); main.removeCallbacks(moved); main.postDelayed(moved, 1500) }
         Thread({ loop() }, "pb-parent").apply { isDaemon = true; start() }
         copier = Copier(this, prefs); main.post(tick); if (prefs.together) together(true)
     }
@@ -79,7 +79,7 @@ class ParentService : Service() {
             } else if (run) {
                 val pro = Pro.ok(this)
                 trouble = if (prefs.data && pro) farTrouble else if (prefs.data) Trouble.PRO else if (ip == null) Trouble.NO_WIFI else if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
-                if (prefs.data && pro && Meet.ready(this) && SystemClock.elapsedRealtime() >= nextFar) far(p)
+                if (prefs.data && pro && Meet.ready(this) && SystemClock.elapsedRealtime() >= nextFar) { hold.away(true); try { far(p) } finally { hold.away(false) } }
             }
             if (run) SystemClock.sleep(1500)
         }
@@ -96,14 +96,14 @@ class ParentService : Service() {
     }
     /* over the internet, until it breaks or the home WiFi is back */
     private fun far(p: Pair) {
-        val end = java.util.concurrent.CountDownLatch(1); val meet = Meet(this, p.key); var up = false; var reply = false
+        val end = java.util.concurrent.CountDownLatch(1); val meet = Meet(this, p.key); var up = false; var reply = false; var sent = false
         main.post {
             if (!run) { end.countDown(); return@post }
             val f = Far(Rtc.parent, { tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; farTrouble = Trouble.NONE; if (!Pro.paid(this)) Pro.startTrial(this); if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
             link = f; pcNow = f.pc; val id = Wire.random(12)
             android.util.Log.i("pbfar", "parent: try ${farFails + 1}")
-            f.offer { sdp -> android.util.Log.i("pbfar", "parent: note left"); meet.ask(id, sdp) { a -> if (!reply) android.util.Log.i("pbfar", "parent: reply"); reply = true; f.accept(a) } }
-            main.postDelayed({ if (!reply && !up) f.close() }, 14_000)      // nobody answered: do not wait for the full time
+            f.offer { sdp -> android.util.Log.i("pbfar", "parent: note left"); meet.ask(id, sdp, { sent = true; android.util.Log.i("pbfar", "parent: note arrived") }) { a -> if (!reply) android.util.Log.i("pbfar", "parent: reply"); reply = true; f.accept(a) } }
+            main.postDelayed({ if (!reply && !up) f.close() }, 25_000)      // nobody answered: do not wait for the full time
         }
         while (!end.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
             if (!run) break
@@ -111,9 +111,9 @@ class ParentService : Service() {
         }
         main.post { meet.stop() }
         // three quick tries, then each failure waits longer (15 s up to 5 min): saves battery, data and cost
-        if (up) { farFails = 0; nextFar = 0 } else if (run) { farTrouble = if (reply) Trouble.DATA else Trouble.AWAY; trouble = farTrouble; val n = farFails++; nextFar = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(300_000L, 15_000L shl minOf(n - 3, 5)) }
+        if (up) { farFails = 0; nextFar = 0 } else if (run) { farTrouble = if (reply) Trouble.DATA else if (sent) Trouble.AWAY else Trouble.OFFLINE; trouble = farTrouble; val n = farFails++; nextFar = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(300_000L, 15_000L shl minOf(n - 3, 5)) }
     }
-    private fun dial(ip: String, port: Int): Socket? { val s = Socket(); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
+    private fun dial(ip: String, port: Int): Socket? { val s = Socket(); Net.pin(s); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
 
     private fun opened(l: Link) {
         if (l.closed || !run) return
@@ -163,6 +163,7 @@ class ParentService : Service() {
         onChange?.invoke()
     }
 
+    private val moved = Runnable { if (!isFar) Meet.fresh() }
     private var beats = 0
     private val tick = object : Runnable { override fun run() {
         if (!run) return

@@ -88,16 +88,23 @@ object Net {
             .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && !it.isLinkLocalAddress }?.hostAddress
     } catch (e: Exception) { null }
 
-    /* Android prefers mobile data when the WiFi has no internet; this keeps the app on the WiFi anyway */
+    /* The WiFi network this phone is on. Android prefers mobile data when the WiFi has no internet; at home the app must
+       stay on the WiFi anyway, but on the way out it must let go of it at once, or it hangs on a WiFi that is already gone. */
+    @Volatile var wifi: Network? = null; private set
+    fun pin(s: java.net.Socket) { try { wifi?.bindSocket(s) } catch (e: Exception) {} }
     class Hold(c: Context, private val onChange: () -> Unit) {
-        private val cm = c.getSystemService(ConnectivityManager::class.java)
+        private val cm = c.getSystemService(ConnectivityManager::class.java); @Volatile private var good = false; @Volatile private var away = false; private var bound: Network? = null; private var addr = ""
         private val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) { cm.bindProcessToNetwork(n); onChange() }
-            override fun onLost(n: Network) { cm.bindProcessToNetwork(null); onChange() }
-            override fun onLinkPropertiesChanged(n: Network, l: android.net.LinkProperties) { onChange() }
+            override fun onAvailable(n: Network) { wifi = n; good = false; use(); onChange() }
+            override fun onLost(n: Network) { if (wifi == n) { wifi = null; good = false }; use(); onChange() }
+            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { if (n == wifi) { val g = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED); if (g != good) { good = g; use(); onChange() } } }
+            override fun onLinkPropertiesChanged(n: Network, l: android.net.LinkProperties) { val a = l.linkAddresses.map { it.address }.filterIsInstance<java.net.Inet4Address>().toString(); if (a != addr) { addr = a; onChange() } }
         }
+        /* true while meeting over the internet: a WiFi without internet is then left alone */
+        fun away(v: Boolean) { if (away != v) { away = v; use() } }
+        @Synchronized private fun use() { val n = if (away && !good) null else wifi; if (n != bound) { bound = n; try { cm.bindProcessToNetwork(n) } catch (e: Exception) {} } }
         init { try { cm.requestNetwork(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), cb) } catch (e: Exception) {} }
-        fun release() { try { cm.unregisterNetworkCallback(cb) } catch (e: Exception) {}; cm.bindProcessToNetwork(null) }
+        fun release() { try { cm.unregisterNetworkCallback(cb) } catch (e: Exception) {}; wifi = null; cm.bindProcessToNetwork(null) }
     }
 
     private const val TYPE = "_probaby._tcp."
