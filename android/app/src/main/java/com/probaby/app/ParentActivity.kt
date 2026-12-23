@@ -142,7 +142,7 @@ class ParentActivity : AppCompatActivity() {
         val ok = try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(wide, high)).build()) } catch (e: Exception) { false }
         // some phones refuse, or say yes and do nothing: then our own window, from now on
         if (!ok) { floatAt = 0; prefs.noPip = true; boxed() }
-        else window.decorView.postDelayed({ if (!pipOk && !isInPictureInPictureMode && !isFinishing) { floatAt = 0; prefs.noPip = true; if (visible) boxed() } }, 2000) }
+        else window.decorView.postDelayed({ if (!pipOk && !isInPictureInPictureMode && !isFinishing) { floatAt = 0; prefs.noPip = true; if (visible) boxed() } }, 3500) }
     private var pipOk = false; private var wantBox = false
     private fun boxed() { val v = view ?: return; val s = ParentService.inst ?: return
         if (!android.provider.Settings.canDrawOverlays(this)) { wantBox = true; Toast.makeText(this, t("Hidupkan ProBaby, kemudian kembali", "Switch on ProBaby, then go back"), Toast.LENGTH_LONG).show()
