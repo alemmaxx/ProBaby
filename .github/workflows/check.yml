@@ -1,0 +1,17 @@
+name: Check meeting place
+# Does the real meeting place let the app in? Same public key and same kind of note as the app; one fixed test room.
+on: { push: { branches: [check] } }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          K=$(grep -o 'AIza[A-Za-z0-9_-]*' android/app/src/main/java/com/probaby/app/Far.kt | head -1)
+          R=$(printf 'probaby-health-check' | sha256sum | cut -c1-40)
+          D=projects/kukusanmy/databases/probaby/documents; B=https://firestore.googleapis.com/v1/$D
+          echo "== read"; curl -s -w '\nHTTP %{http_code} %{time_total}s\n' "$B/rooms/$R?key=$K"
+          ID=$(date +%s)
+          echo "== write"; curl -s -w '\nHTTP %{http_code} %{time_total}s\n' -X POST -H 'Content-Type: application/json' "$B:commit?key=$K" -d "{\"writes\":[{\"update\":{\"name\":\"$D/rooms/$R\",\"fields\":{\"p\":{\"stringValue\":\"$ID\"}}},\"updateMask\":{\"fieldPaths\":[\"p\"]},\"updateTransforms\":[{\"fieldPath\":\"at\",\"setToServerValue\":\"REQUEST_TIME\"}]}]}"
+          echo "== read back"; curl -s -w '\nHTTP %{http_code} %{time_total}s\n' "$B/rooms/$R?key=$K"
