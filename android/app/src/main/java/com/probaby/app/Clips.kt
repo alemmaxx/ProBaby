@@ -19,6 +19,16 @@ class Clips(c: Context) {
         private val NAME = Regex("^\\d{8}-\\d{6}-(cry|move|all)(-k)?\\.mp4$")
         fun ok(n: String) = NAME.matches(n)
         fun kept(n: String) = n.endsWith("-k.mp4")
+        /* a small picture and the length in seconds, for the gallery */
+        fun look(f: File): kotlin.Pair<ByteArray, Long> {
+            val m = android.media.MediaMetadataRetriever()
+            return try {
+                m.setDataSource(f.path); val ms = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+                val b = m.getFrameAtTime(minOf(ms / 2, 5000) * 1000); val o = java.io.ByteArrayOutputStream()
+                if (b != null) { val w = 320; android.graphics.Bitmap.createScaledBitmap(b, w, maxOf(1, b.height * w / b.width), true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, o) }
+                o.toByteArray() to ms / 1000
+            } catch (e: Exception) { ByteArray(0) to 0L } finally { try { m.release() } catch (e: Exception) {} }
+        }
     }
     fun list(): List<File> = dir.listFiles()?.filter { ok(it.name) }?.sortedByDescending { it.name } ?: emptyList()
     /* makes room; false = no room even after removing old ones */
@@ -30,16 +40,7 @@ class Clips(c: Context) {
         }
         return true
     }
-    /* a small picture and the length in seconds, for the gallery */
-    private fun look(f: File): kotlin.Pair<ByteArray, Long> {
-        val m = android.media.MediaMetadataRetriever()
-        return try {
-            m.setDataSource(f.path); val ms = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-            val b = m.getFrameAtTime(minOf(ms / 2, 5000) * 1000); val o = java.io.ByteArrayOutputStream()
-            if (b != null) { val w = 320; android.graphics.Bitmap.createScaledBitmap(b, w, maxOf(1, b.height * w / b.width), true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, o) }
-            o.toByteArray() to ms / 1000
-        } catch (e: Exception) { ByteArray(0) to 0L } finally { try { m.release() } catch (e: Exception) {} }
-    }
+    private fun look(f: File) = Clips.look(f)
     /* questions from the parent phone; runs on the line's own thread */
     @Synchronized fun answer(j: JSONObject): JSONObject? {
         val n = j.optString("n")

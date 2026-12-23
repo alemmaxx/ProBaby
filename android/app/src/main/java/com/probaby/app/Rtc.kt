@@ -53,7 +53,8 @@ object Rtc {
         val max = (if (far) intArrayOf(500_000, 1_500_000, 2_500_000) else intArrayOf(900_000, 3_000_000, 6_000_000))[q]
         try { pc.setBitrate(150_000, if (far) max / 2 else max * 2 / 3, max + 100_000) } catch (e: Exception) {}
         pc.senders.forEach { s -> try { val p = s.parameters
-            if (s.track()?.kind() == "video") { p.degradationPreference = if (q == 0) RtpParameters.DegradationPreference.BALANCED else RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION; p.encodings.forEach { it.maxBitrateBps = max } } else p.encodings.forEach { it.maxBitrateBps = 64_000 }
+            if (s.track()?.kind() == "video") { p.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE      // smooth first: on a weak line the picture gets softer, it never freezes to 2 a second
+                p.encodings.forEach { it.maxBitrateBps = max; it.maxFramerate = if (q == 0) 15 else 24 } } else p.encodings.forEach { it.maxBitrateBps = 64_000 }
             s.parameters = p } catch (e: Exception) {} }
     }
     fun talkSender(pc: PeerConnection): RtpSender? = try { pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO }?.sender } catch (e: Exception) { null }
@@ -82,6 +83,7 @@ class Peer(engine: Rtc.Engine, private val link: Link, private val onTrack: (Med
         sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.LOW_COST   // never mobile data
         continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        enableCpuOveruseDetection = false       // the phone's video chip does the work; the guess is wrong and slows the video down
     }
     val pc: PeerConnection = engine.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
         override fun onSignalingChange(s: PeerConnection.SignalingState?) {}

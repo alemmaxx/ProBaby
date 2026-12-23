@@ -34,6 +34,13 @@ class BabyService : Service() {
         w.await(3, java.util.concurrent.TimeUnit.SECONDS) }; return n }
     /* everything sets itself: HD and smooth while someone watches, calmer when nobody does, small when the phone gets hot */
     private val level get() = if (prefs.cool) 0 else if (prefs.hd > 2) 1 else prefs.hd
+    /* how the video goes out: height, pictures a second and what holds it back */
+    @Volatile private var vh = 0; @Volatile private var vf = 0; @Volatile private var why = ""
+    private fun measure() { val c = clients.values.firstOrNull { it.video }; val pc = c?.let { it.peer?.pc ?: (it.link as? Far)?.pc }; if (pc == null) { vh = 0; vf = 0; why = ""; return }
+        try { pc.getStats { r -> r.statsMap.values.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" }?.let { x -> val a = (x.members["frameHeight"] as? Number)?.toInt() ?: 0; val b = (x.members["frameWidth"] as? Number)?.toInt() ?: 0
+            vh = minOf(a, b); vf = (x.members["framesPerSecond"] as? Number)?.toInt() ?: 0; why = x.members["qualityLimitationReason"] as? String ?: "" } } } catch (e: Exception) {} }
+    /* recording started by hand on the parent phone, 10 minutes at most */
+    private var byHand = 0L; private val recMode get() = if (byHand > 0) 3 else prefs.rec
     private var warm = false; private var autoCool = false; private var shot = 0
     private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far) } }
     /* the parents' voices, turned down at once if the two phones start to howl */
@@ -81,7 +88,7 @@ class BabyService : Service() {
         vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
         prefs.cool = false; prefs.hd = 3
-        songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
+        songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.last = clips.list().firstOrNull()?.name ?: ""; recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
         Rtc.baby.onPcm = { a, n1, r, c ->
             val now = SystemClock.elapsedRealtime(); lastPcm = now
             if (!checkSilence || a.any { it.toInt() != 0 }) lastReal = now
@@ -155,6 +162,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "recnow" -> { byHand = if (j.optBoolean("on")) SystemClock.elapsedRealtime() + 600_000 else 0; recording(); camera() }
             "soothe" -> { prefs.soothe = j.optBoolean("on"); soothe.reset(); if (singing) { singing = false; sound.play(0, 0); cry.setOwnSound(false) } }
             "list", "get", "thumb", "del", "keep" -> filer.execute { try { clips.answer(j)?.let { l.send(it) } } catch (e: Exception) {} }   // recordings over mobile data
             "focus" -> Light.focus(capturer, fps, level > 0, if (j.has("x")) floatArrayOf(j.optDouble("x").toFloat().coerceIn(0f, 1f), j.optDouble("y").toFloat().coerceIn(0f, 1f)) else null)
@@ -177,8 +185,8 @@ class BabyService : Service() {
     /* turns the camera, recorder and room microphone on or off to match the choice */
     private fun recording() {
         if (inst !== this) return
-        val on = prefs.rec > 0 && !hot
-        motionTap.on = prefs.rec >= 2 && on && !prefs.cool; if (!motionTap.on) motion.reset()
+        val on = recMode > 0 && !hot
+        motionTap.on = recMode >= 2 && on && !prefs.cool; if (!motionTap.on) motion.reset()
         if (on) recorder.start() else recorder.stop()
         val need = on && clients.isEmpty() && calls.isEmpty()
         if (need && mic == null) { val fx = arrayOfNulls<VoiceFx>(1); mic = RoomMic { a, n, r, c -> hear(a, n, r, c); if (c == 1) { val b = a.copyOf(); (fx[0] ?: VoiceFx(r, true).also { fx[0] = it }).run(b, n); recorder.pcm(b, n, r, c) } else recorder.pcm(a, n, r, c) } } else if (!need) { mic?.stop(); mic = null }
@@ -197,7 +205,7 @@ class BabyService : Service() {
         if (w != warm) { warm = w; camera() }
         if (!prefs.cool && (c >= 43 || th >= 2)) { autoCool = true; cool(true) } else if (prefs.cool && autoCool && c <= 38 && th == 0) { autoCool = false; cool(false) }
     }
-    val recState get() = if (prefs.rec == 0) "OFF" else if (hot) "HOT" else recorder.state.name
+    val recState get() = if (recMode == 0) "OFF" else if (hot) "HOT" else recorder.state.name
 
     private val model = (if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else Build.MANUFACTURER + " " + Build.MODEL).replaceFirstChar { it.uppercase() }.take(24)
 
@@ -216,11 +224,13 @@ class BabyService : Service() {
         if (!talking && !aTrack.enabled()) aTrack.setEnabled(true)
         if (voiceVol < 1.0 && SystemClock.elapsedRealtime() - howlAt > 3000) { voiceVol = minOf(1.0, voiceVol * 1.15); vol() }
         if (light && SystemClock.elapsedRealtime() > lightEnd) light(false)
-        if (prefs.rec > 0) { recorder.tick(prefs.rec, prefs.recGb * 1_000_000_000L, crying, motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
+        if (byHand > 0 && SystemClock.elapsedRealtime() > byHand) { byHand = 0; recording() }
+        if (beat % 6 == 0) measure()
+        if (recMode > 0) { recorder.tick(recMode, prefs.recGb * 1_000_000_000L, crying, motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("vh", vh).put("vf", vf).put("vw", why).put("rn", recorder.last).put("rx", byHand > 0).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)
@@ -228,7 +238,7 @@ class BabyService : Service() {
 
     /* the camera only runs when somebody is watching */
     private fun camera() {
-        val want = inst === this && (wantPreview || (prefs.rec > 0 && !hot && (!prefs.cool || prefs.rec == 3 || SystemClock.elapsedRealtime() - lastCry < Recorder.CRY_TAIL)) || clients.values.any { it.video })
+        val want = inst === this && (wantPreview || (recMode > 0 && !hot && (!prefs.cool || recMode == 3 || SystemClock.elapsedRealtime() - lastCry < Recorder.CRY_TAIL)) || clients.values.any { it.video })
         if (want == capturing) { if (want && shot != fps) { motion.reset(); restartCam() }; return }
         capturing = want
         if (want) startCam() else stopCam()

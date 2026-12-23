@@ -102,7 +102,7 @@ class LoopTest {
         ui { Prefs(c).forget(gone.id) }; assertEquals(1, Prefs(c).cams().size)
 
         // recording: starts by itself on a cry, with the seconds before it; the parent can fetch it
-        Recorder.CRY_TAIL = 4000; ui { ParentService.inst!!.rec(1, 2) }; until("camera for recording", 15) { BabyService.inst!!.recState == "READY" }; Thread.sleep(9000)
+        Copier.off = true; Recorder.CRY_TAIL = 4000; ui { ParentService.inst!!.rec(1, 2) }; until("camera for recording", 15) { BabyService.inst!!.recState == "READY" }; Thread.sleep(9000)
         assertEquals(0, BabyService.inst!!.clips.list().size)
         ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         until("recording", 10) { BabyService.inst!!.recState == "WRITING" }
@@ -145,6 +145,12 @@ class LoopTest {
         val foc0 = Light.focused; sh("input tap 540 1000"); Thread.sleep(700); shot("13d-focus"); until("focus on the baby phone", 6) { Light.focused > foc0 && Light.at != null }; android.util.Log.i("pb", "focus " + Light.at!!.joinToString()); assertTrue(Light.at!!.all { it in 0.2f..0.8f })
         ui { ParentService.inst!!.autoFocus() }; until("auto focus", 5) { Light.at == null }
         assertEquals(0.5f, Light.spot(0.5f, 0.5f, 90, 4f / 3, 16f / 9).first, 0.001f); Light.spot(0f, 0f, 90, 4f / 3, 16f / 9).let { assertEquals(0f, it.first, 0.001f); assertEquals(0.875f, it.second, 0.001f) }
+        // the video keeps moving and is measured; recording by hand; every recording comes to this phone by itself
+        until("measured", 15) { ParentService.inst!!.vh > 0 && ParentService.inst!!.vf > 0 }; android.util.Log.i("pb", "video ${ParentService.inst!!.vh}p ${ParentService.inst!!.vf} fps ${ParentService.inst!!.vw}")
+        val nr = BabyService.inst!!.clips.list().size; tap("Rakam sekarang"); until("by hand", 10) { ParentService.inst!!.recNow && BabyService.inst!!.recState == "WRITING" }; Thread.sleep(6000); shot("13k-recnow"); tap("Rakam sekarang"); until("hand clip", 10) { BabyService.inst!!.clips.list().size == nr + 1 }
+        val hc = BabyService.inst!!.clips.list().first(); Copier.off = false; val copy = File(Shelf.dir(c, Prefs(c).pair!!.id), Shelf.base(hc.name) + ".mp4"); until("copied by itself", 40) { copy.exists() }; assertEquals(hc.length(), copy.length()); assertTrue(copy.readBytes().contentEquals(hc.readBytes())); Copier.off = true
+        RecActivity.played = null; go(RecActivity::class.java); Thread.sleep(3500); shot("13l-ready"); until("play own copy", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") } }; until("plays own copy", 8) { RecActivity.played == hc.name }; ins.uiAutomation.performGlobalAction(1); Thread.sleep(800); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
+        hc.delete(); BabyService.inst!!.clips.lite(hc).delete(); copy.delete()
         // a dark room is lifted, zoom, floating window
         ui { act()!!.look.lift = 1f; act()!!.look.zoom = 2f; act()!!.look.cx = 0.6f }; Thread.sleep(250); shot("13e-zoom"); ui { act()!!.look.zoom = 1f; act()!!.look.cx = 0.5f }
         tap("Video terapung"); until("floating", 8) { act()?.isInPictureInPictureMode == true }; Thread.sleep(2500); shot("13f-pip"); val fp = ParentService.inst!!.video.frames; until("floating video moves", 8) { ParentService.inst!!.video.frames > fp + 10 }

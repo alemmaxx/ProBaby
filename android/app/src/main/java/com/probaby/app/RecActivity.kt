@@ -121,7 +121,7 @@ class RecActivity : AppCompatActivity() {
             ticks[n] = tick; val done = base(n) in saved
             list.addView(row().apply { gravity = Gravity.CENTER_VERTICAL; background = tapBox(C.CARD, 16); setPadding(0, dp(8), dp(8), dp(8)); contentDescription = about; setOnClickListener { fetch(n) }
                 addView(tick, lp(dp(36), dp(48))); addView(top, lp(dp(54), dp(66)))
-                addView(col().apply { addView(txt(what, 14, C.CREAM, true).apply { maxLines = 1 }); addView(txt(time, 11, C.SOFT).apply { maxLines = 1 }); addView(txt("${"%.1f".format(z / 1e6)} MB", 11, C.SOFT)) }, lp(0, WRAP, 1f, l = dp(8)))
+                addView(col().apply { addView(txt(what, 14, C.CREAM, true).apply { maxLines = 1 }); addView(txt(time, 11, C.SOFT).apply { maxLines = 1 }); val here = whole(n).exists(); addView(txt("%.1f MB".format(Locale.US, z / 1e6) + if (here) t(" · sedia", " · ready") else "", 11, if (here) C.MINT else C.SOFT).apply { maxLines = 1 }) }, lp(0, WRAP, 1f, l = dp(8)))
                 addView(mini(R.drawable.ic_play, t("Main", "Play"), about, C.CREAM) { fetch(n) }, lp(dp(46), dp(50), l = dp(4)))
                 addView(mini(if (done) R.drawable.ic_ok else R.drawable.ic_save, t("Simpan", "Save"), about, if (done) C.MINT else C.LAMP) { save(n) }, lp(dp(46), dp(50), l = dp(4)))
                 addView(mini(R.drawable.ic_bin, t("Padam", "Delete"), about, C.ROSE) { remove(listOf(n)) }, lp(dp(46), dp(50), l = dp(4))) }, lp(FILL, WRAP, b = dp(8)))
@@ -140,24 +140,18 @@ class RecActivity : AppCompatActivity() {
     private fun nextThumb() {
         val now = android.os.SystemClock.elapsedRealtime(); if (getting != null || !can) return
         asked?.let { if (now - askedAt < 6000) return; noThumb.add(it); asked = null }
-        val n = clips?.take(limit)?.map { it.first }?.firstOrNull { it !in noThumb && thumbFile(it) == null } ?: run { ahead(); return }
+        val n = clips?.take(limit)?.map { it.first }?.firstOrNull { it !in noThumb && thumbFile(it) == null } ?: return
         asked = n; askedAt = now; tell(JSONObject().put("t", "thumb").put("n", n))
     }
 
-    /* home WiFi and nothing else to do: copy the light versions here, so they play later without the baby phone */
-    private fun ahead() {
-        if (link == null || !fresh || player != null || saves.isNotEmpty() || (shelf.listFiles()?.sumOf { it.length() } ?: 0) > 200_000_000L) return
-        val n = clips?.take(60)?.map { it.first }?.firstOrNull { lites[it] != null && !whole(it).exists() && !whole("$it#").exists() } ?: return
-        load("$n#"); quietGet = true; draw()
-    }
     /* ---- save in this phone's gallery ---- */
-    /* watched or saved recordings stay on this phone for a while (up to 300 MB), so they open at once the next time */
+    /* watched or saved recordings stay on this phone for a while (up to 1 GB), so they open at once the next time */
     private val shelf by lazy { File(filesDir, "rec/$tag").apply { mkdirs(); listFiles()?.forEach { if (it.name.endsWith(".part")) it.delete() } } }
     private val storing = HashSet<String>()
     /* "name#" = the light copy of a recording */
     private fun nm(k: String) = k.removeSuffix("#"); private fun isLite(k: String) = k.endsWith("#")
     private fun whole(k: String, end: String = ".mp4") = File(shelf, base(nm(k)) + (if (isLite(k)) ".lite" else "") + end)
-    private fun trim() { var sum = 0L; File(filesDir, "rec").walkTopDown().filter { it.isFile && it.name.endsWith(".mp4") }.sortedByDescending { it.lastModified() }.forEach { sum += it.length(); if (sum > 300_000_000L && it.name !in storing) it.delete() } }
+    private fun trim() { var sum = 0L; File(filesDir, "rec").walkTopDown().filter { it.isFile && it.name.endsWith(".mp4") }.sortedByDescending { it.lastModified() }.forEach { sum += it.length(); if (sum > Shelf.MAX && it.name !in storing) it.delete() } }
     private val saves = LinkedHashSet<String>(); private val sp by lazy { getSharedPreferences("saved", 0) }; private val saved get() = sp.all.keys
     private val perm = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) wish?.let { save(it) } }; private var wish: String? = null
     private fun save(n: String) {
@@ -211,7 +205,7 @@ class RecActivity : AppCompatActivity() {
                 if (d.isEmpty()) noThumb.add(n) else { val f = File(thumbs, base(n) + "." + j.optLong("s") + ".jpg"); try { f.writeBytes(d); show(n, f) } catch (e: Exception) { noThumb.add(n) } }; nextThumb() }
             "chunk" -> { val n = j.optString("n") + if (j.optInt("l") == 1) "#" else ""; val p = part; if (n != getting || p == null) return
                 try { p.got(j.optLong("o"), java.util.Base64.getDecoder().decode(j.optString("d")), Chunks.now()) } catch (e: Exception) { lost(t("Storan penuh", "Storage full")); return }
-                if (p.done()) { whole(n, ".part").renameTo(whole(n)); getting = null; part = null; if (playing !== p) p.close(); trim(); if (n in saves) store(n); saves.firstOrNull()?.let { load(it) } ?: nextThumb() }
+                if (p.done()) { whole(n, ".part").renameTo(whole(n)); getting = null; part = null; if (playing !== p) p.close(); trim(); if (n in saves) store(n); if (whenDone == n && player != null) play(nm(n), n, null); saves.firstOrNull()?.let { load(it) } ?: nextThumb() }
                 draw() }
         }
     }
@@ -234,7 +228,7 @@ class RecActivity : AppCompatActivity() {
     private fun stopGet() { part?.close(); part = null; getting?.let { whole(it, ".part").delete() }; getting = null }
     /* plays while it is still arriving */
     private var mp: android.media.MediaPlayer? = null; private var reader: Chunks.Reader? = null; private var ctl: MediaController? = null
-    private var waitTx: TextView? = null
+    private var waitTx: TextView? = null; private var whenDone: String? = null
     private fun play(n: String, key: String, c: Chunks?) {
         shut(true); val rd = c?.Reader(); reader = rd; playing = c
         val m = android.media.MediaPlayer(); mp = m; var ready = false; val box = FrameLayout(this)
@@ -258,7 +252,13 @@ class RecActivity : AppCompatActivity() {
         m.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0 && box.width > 0) { val k = minOf(box.width / w.toFloat(), box.height / h.toFloat()); v.layoutParams = FrameLayout.LayoutParams((w * k).toInt(), (h * k).toInt(), Gravity.CENTER) } }
         m.setOnInfoListener { _, w, _ -> if (w == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_START) busy(true) else if (w == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_END || w == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) busy(false); false }
         m.setOnPreparedListener { if (mp === m) { ready = true; played = key; busy(false); m.start(); ctrl.isEnabled = true; if (visible) ctrl.show(2500) } }
-        m.setOnErrorListener { _, _, _ -> if (mp === m) { Toast.makeText(this, t("Rakaman rosak", "Recording is damaged"), Toast.LENGTH_SHORT).show(); shut() }; true }
+        // some phones cannot play a video that is still arriving: then it starts by itself when all of it is here
+        fun wholeFirst(): Boolean { if (mp !== m || ready || c == null) return false
+            if (c.done()) { play(n, key, null); return true }
+            if (part !== c) return false
+            reader?.stop(); reader = null; mp = null; Thread({ try { m.release() } catch (e: Exception) {} }, "pb-play").start(); whenDone = key; busy(true); return true }
+        m.setOnErrorListener { _, w, x -> if (mp === m && !wholeFirst()) { Toast.makeText(this, t("Tak boleh main", "Cannot play") + " ($w/$x)", Toast.LENGTH_LONG).show(); shut() }; true }
+        box.postDelayed({ wholeFirst() }, 12_000)
         var begun = false
         v.holder.addCallback(object : android.view.SurfaceHolder.Callback {
             override fun surfaceCreated(h: android.view.SurfaceHolder) { if (mp !== m) return
@@ -282,18 +282,19 @@ class RecActivity : AppCompatActivity() {
         fun known(c: android.content.Context): List<kotlin.Pair<String, Long>> = try { val a = JSONObject(File(c.filesDir, "list-" + Integer.toHexString((Prefs(c).pair?.id ?: "").hashCode()) + ".json").readText()).getJSONArray("a"); val f = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
             (0 until a.length()).map { a.getJSONObject(it).optString("n") }.filter { Clips.ok(it) }.map { it to (f.parse(it.take(15))?.time ?: 0) / 1000 } } catch (e: Exception) { emptyList() } }   // the last recording that really started playing (for the test)
     private fun shut(next: Boolean = false) {
-        waitTx = null; reader?.stop(); reader = null; ctl?.let { try { it.hide() } catch (e: Exception) {} }; ctl = null
+        whenDone = null; waitTx = null; reader?.stop(); reader = null; ctl?.let { try { it.hide() } catch (e: Exception) {} }; ctl = null
         val m = mp; mp = null; if (m != null) Thread({ try { m.release() } catch (e: Exception) {} }, "pb-play").start()
         player?.let { root.removeView(it) }; player = null; playing?.let { if (it !== part) it.close() }; playing = null
         if (!next && getting != null && getting !in saves) { stopGet(); saves.firstOrNull()?.let { load(it) } }      // closed early: no more data is used
     }
-    private var n = 0
+    private var n = 0; private var here = -1
     private val poll = object : Runnable { override fun run() { if (!visible) return
         ParentService.inst?.let { it.onFile = { j -> if (link == null) msg(null, j) } }
         part?.let { if (Chunks.now() - it.lastAt() > 25_000) lost(t("Talian putus", "Connection lost")) else it.pump(Chunks.now()) }
         // opened from the report: play that one as soon as there is a line
         intent.getStringExtra("play")?.let { w -> val g = clips?.firstOrNull { base(it.first) == base(w) }?.first; if (g != null && (link != null || far || whole(g).exists() || whole("$g#").exists())) { intent.removeExtra("play"); fetch(g) } else if (fresh) intent.removeExtra("play") }
         draw(); dial(); link?.send(JSONObject().put("t", "ping"))
+        val h = clips?.count { whole(it.first).exists() } ?: 0; if (h != here) { here = h; if (clips != null && player == null) rows() }
         if (getting == null) { if (++n % (if (link != null) 5 else 20) == 0 || !fresh) tell(JSONObject().put("t", "list")); nextThumb() }   // on data: ask less often
         root.postDelayed(this, 1500) } }
     override fun onStart() { super.onStart(); visible = true; fresh = false; root.post(poll) }

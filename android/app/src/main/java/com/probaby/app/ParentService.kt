@@ -33,6 +33,10 @@ class ParentService : Service() {
     @Volatile var trouble = Trouble.NONE; private set
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
     var hd = 1; private set; var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set; var watch: org.json.JSONArray? = null; private set
+    /* sending quality as measured by the baby phone, its newest recording, recording by hand */
+    var vh = 0; private set; var vf = 0; private set; var vw = ""; private set; @Volatile var newest = ""; private set; var recNow = false; private set
+    private var copier: Copier? = null
+    fun recNow(v: Boolean) { recNow = v; tell(JSONObject().put("t", "recnow").put("on", v)) }
     var song = ""; private set; var soothe = false; private set; var soothing = false; private set; var luma = 128; private set
     private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
     var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set; private var named: Line? = null
@@ -53,7 +57,7 @@ class ParentService : Service() {
         awake = Awake(this); Rtc.init(this); inst = this
         hold = Net.Hold(this) { retry() }
         Thread({ loop() }, "pb-parent").apply { isDaemon = true; start() }
-        main.post(tick); if (prefs.together) together(true)
+        copier = Copier(this, prefs); main.post(tick); if (prefs.together) together(true)
     }
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         if (i == null) wasOn = true          // Android restarted us in the night: a failed connection must ring
@@ -151,7 +155,7 @@ class ParentService : Service() {
         if (j.optString("t") in FILE) { onFile?.invoke(j); return }
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
-        soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
+        vh = j.optInt("vh"); vf = j.optInt("vf"); vw = j.optString("vw"); newest = j.optString("rn"); recNow = j.optBoolean("rx"); soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
@@ -271,7 +275,7 @@ class ParentService : Service() {
     private fun status() { onChange?.invoke() }
 
     override fun onDestroy() {
-        run = false; inst = null; after = null; main.removeCallbacksAndMessages(null); ok()
+        run = false; copier?.close(); inst = null; after = null; main.removeCallbacksAndMessages(null); ok()
         sides.forEach { it.close(false) }; link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
         onChange?.invoke(); super.onDestroy()
     }

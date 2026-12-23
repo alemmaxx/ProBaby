@@ -25,6 +25,8 @@ class Recorder(private val clips: Clips) : VideoSink {
     companion object { var CRY_TAIL = 60_000L; var MOVE_TAIL = 15_000L; var MAX = 180_000_000L; private const val BEFORE = 10_000_000L }
     enum class State { OFF, READY, WRITING, FULL }
     @Volatile var state = State.OFF; private set
+    /* the newest finished recording */
+    @Volatile var last = ""
     /* cool mode: small picture */
     @Volatile var small = false; private var made = false
     /* kind: 0 picture, 1 sound, 2 light picture */
@@ -173,7 +175,8 @@ class Recorder(private val clips: Clips) : VideoSink {
         finishLite(mux != null && lv > 1_000_000)
         val m = mux ?: return; mux = null; val f = file!!
         val good = try { m.stop(); true } catch (e: Exception) { false }; try { m.release() } catch (e: Exception) {}
-        if (good && lv > 1_000_000) f.renameTo(File(clips.dir, "$stamp-${if (hadCry) "cry" else if (hadMove) "move" else "all"}.mp4")) else f.delete()
+        val n = "$stamp-${if (hadCry) "cry" else if (hadMove) "move" else "all"}.mp4"
+        if (good && lv > 1_000_000) { if (f.renameTo(File(clips.dir, n))) last = n } else f.delete()
     }
 }
 
