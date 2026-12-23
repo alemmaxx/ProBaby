@@ -13,6 +13,8 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra("home", false)) { intent.removeExtra("home"); draw(); return }
         // already running: go straight back to it
         if (BabyService.inst != null) { startActivity(Intent(this, BabyActivity::class.java)); return }
+        // the video has just become the small window: this page was only uncovered, not opened by anyone
+        if (ParentActivity.justFloated()) { moveTaskToBack(true); return }
         if (ParentService.inst != null) { startActivity(Intent(this, ParentActivity::class.java)); return }
         draw()
     }

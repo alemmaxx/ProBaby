@@ -36,13 +36,19 @@ class BabyService : Service() {
     private val level get() = if (prefs.cool) 0 else if (prefs.hd > 2) 1 else prefs.hd
     /* how the video goes out: height, pictures a second and what holds it back */
     @Volatile private var vh = 0; @Volatile private var vf = 0; @Volatile private var why = ""
-    private fun measure() { val c = clients.values.firstOrNull { it.video }; val pc = c?.let { it.peer?.pc ?: (it.link as? Far)?.pc }; if (pc == null) { vh = 0; vf = 0; why = ""; return }
+    /* weak line: half the pictures, each one sharper; tries the full number again after a minute */
+    private var thin = false; private var thinAt = 0L; private var blurAt = 0L
+    private fun thinner() { val now = SystemClock.elapsedRealtime()
+        if (thin) { if (vh == 0 || now - thinAt > 60_000 && vh > 500) { thin = false; blurAt = 0; tune() }; return }
+        if (why != "bandwidth" || vh !in 1..360) { blurAt = 0; return }
+        if (blurAt == 0L) blurAt = now else if (now - blurAt > 5000) { thin = true; thinAt = now; tune() } }
+    private fun measure() { thinner(); val c = clients.values.firstOrNull { it.video }; val pc = c?.let { it.peer?.pc ?: (it.link as? Far)?.pc }; if (pc == null) { vh = 0; vf = 0; why = ""; return }
         try { pc.getStats { r -> r.statsMap.values.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" }?.let { x -> val a = (x.members["frameHeight"] as? Number)?.toInt() ?: 0; val b = (x.members["frameWidth"] as? Number)?.toInt() ?: 0
             vh = minOf(a, b); vf = (x.members["framesPerSecond"] as? Number)?.toInt() ?: 0; why = x.members["qualityLimitationReason"] as? String ?: "" } } } catch (e: Exception) {} }
     /* recording started by hand on the parent phone, 10 minutes at most */
     private var byHand = 0L; private val recMode get() = if (byHand > 0) 3 else prefs.rec
     private var warm = false; private var autoCool = false; private var shot = 0
-    private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far) } }
+    private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far, thin) } }
     /* the parents' voices, turned down at once if the two phones start to howl */
     private val voice = ArrayList<org.webrtc.AudioTrack>(); private val howl = VoiceTools.Howl(); private var voiceVol = 1.0; private var howlAt = 0L
     private fun voices(t: MediaStreamTrack) { if (t is org.webrtc.AudioTrack) { voice.add(t); vol() } }

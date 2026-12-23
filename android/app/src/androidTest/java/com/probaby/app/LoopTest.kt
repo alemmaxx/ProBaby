@@ -159,7 +159,9 @@ class LoopTest {
         hc.delete(); BabyService.inst!!.clips.lite(hc).delete(); copy.delete()
         // a dark room is lifted, zoom, floating window
         ui { act()!!.look.lift = 1f; act()!!.look.zoom = 2f; act()!!.look.cx = 0.6f }; Thread.sleep(250); shot("13e-zoom"); ui { act()!!.look.zoom = 1f; act()!!.look.cx = 0.5f }
-        tap("Video terapung"); until("floating", 8) { act()?.isInPictureInPictureMode == true }; Thread.sleep(2500); shot("13f-pip"); val fp = ParentService.inst!!.video.frames; until("floating video moves", 8) { ParentService.inst!!.video.frames > fp + 10 }
+        // the way people come in: through the first page, which then lies under the video
+        c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); until("camera page over the first page", 15) { act()?.hasWindowFocus() == true }; until("video there", 15) { val n = ParentService.inst!!.video.frames; Thread.sleep(500); ParentService.inst!!.video.frames > n + 2 }
+        tap("Video terapung"); until("floating", 8) { act()?.isInPictureInPictureMode == true }; Thread.sleep(4000); shot("13f-pip"); assertTrue("stays small", act()?.isInPictureInPictureMode == true); val fp = ParentService.inst!!.video.frames; until("floating video moves", 8) { ParentService.inst!!.video.frames > fp + 10 }
         go(MainActivity::class.java); until("whole again", 12) { act()?.isInPictureInPictureMode == false }; Thread.sleep(1500); shot("13g-back")
         // soothing: a cry starts the song and does not ring yet
         ui { ParentService.inst!!.ok(); ParentService.inst!!.soothe(true) }; Thread.sleep(800); ui { BabyService.inst!!.cry.reset(); weep(v) }

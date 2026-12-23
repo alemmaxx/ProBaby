@@ -28,7 +28,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".BabyActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" />
-        <activity android:name=".ParentActivity" android:exported="false" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" android:launchMode="singleTask" android:screenOrientation="portrait" android:showWhenLocked="true" />
+        <activity android:name=".ParentActivity" android:exported="false" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboard|keyboardHidden|navigation|uiMode|layoutDirection" android:launchMode="singleTask" android:screenOrientation="portrait" android:showWhenLocked="true" />
         <activity android:name=".ProActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

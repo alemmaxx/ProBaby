@@ -49,12 +49,12 @@ object Rtc {
     fun mic(): AudioTrack = plain(baby, "pb-a")
     fun voice(): AudioTrack = plain(parent, "pb-t")
     /* picture quality: 0 saver, 1 HD, 2 Full HD */
-    fun quality(pc: PeerConnection, q: Int, far: Boolean) {
+    fun quality(pc: PeerConnection, q: Int, far: Boolean, thin: Boolean = false) {
         val max = (if (far) intArrayOf(500_000, 1_500_000, 2_500_000) else intArrayOf(900_000, 3_000_000, 6_000_000))[q]
-        try { pc.setBitrate(150_000, if (far) max / 2 else max * 2 / 3, max + 100_000) } catch (e: Exception) {}
+        try { pc.setBitrate(if (far) 150_000 else 600_000, if (far) max / 2 else max * 2 / 3, max + 100_000) } catch (e: Exception) {}
         pc.senders.forEach { s -> try { val p = s.parameters
             if (s.track()?.kind() == "video") { p.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE      // smooth first: on a weak line the picture gets softer, it never freezes to 2 a second
-                p.encodings.forEach { it.maxBitrateBps = max; it.maxFramerate = if (q == 0) 15 else 24 } } else p.encodings.forEach { it.maxBitrateBps = 64_000 }
+                p.encodings.forEach { it.maxBitrateBps = max; it.maxFramerate = if (thin) 12 else if (q == 0) 15 else 24 } } else p.encodings.forEach { it.maxBitrateBps = 64_000 }
             s.parameters = p } catch (e: Exception) {} }
     }
     fun talkSender(pc: PeerConnection): RtpSender? = try { pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO }?.sender } catch (e: Exception) { null }

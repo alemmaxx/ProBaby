@@ -136,8 +136,13 @@ class ParentActivity : AppCompatActivity() {
     private val canFloat get() = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
     private fun floating() { val v = view ?: return; val s = ParentService.inst; if (s?.on != true || !video || v.width == 0) { ready {}; return }
         close(); videoAt = android.os.SystemClock.elapsedRealtime()
+        floatAt = android.os.SystemClock.elapsedRealtime()
         val ok = try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(v.width, v.height)).build()) } catch (e: Exception) { false }
-        if (!ok) Toast.makeText(this, t("Benarkan Picture-in-picture dalam Tetapan", "Allow Picture-in-picture in Settings"), Toast.LENGTH_LONG).show() }
+        if (!ok) { floatAt = 0; Toast.makeText(this, t("Benarkan Picture-in-picture", "Allow Picture-in-picture"), Toast.LENGTH_LONG).show()
+            try { startActivity(Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) {} } }
+    companion object { private var floatAt = 0L
+        /* true once, right after the video went into the small window */
+        fun justFloated(): Boolean { val y = floatAt > 0 && android.os.SystemClock.elapsedRealtime() - floatAt < 5000; floatAt = 0; return y } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (!built) return
         pip = on; if (on) close(); whole(on); page.setPadding(dp(if (on) 0 else 18), dp(if (on) 0 else 14), dp(if (on) 0 else 18), dp(if (on) 0 else 16))
         (stage.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (on) 0 else 12); stage.requestLayout(); zoom(look.zoom, look.cx, look.cy); refresh() }
