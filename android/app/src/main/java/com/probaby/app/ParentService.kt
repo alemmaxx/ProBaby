@@ -159,7 +159,7 @@ class ParentService : Service() {
         if (j.optString("t") in FILE) { onFile?.invoke(j); return }
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
-        vh = j.optInt("vh"); vf = j.optInt("vf"); vw = j.optString("vw"); newest = j.optString("rn"); recNow = j.optBoolean("rx"); soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
+        vh = j.optInt("vh"); vf = j.optInt("vf"); vw = j.optString("vw"); newest = j.optString("rn"); recNow = j.optBoolean("rx"); soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); back = j.optInt("bk"); glow = j.optInt("gl", -1); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
@@ -184,6 +184,9 @@ class ParentService : Service() {
     var onFile: ((JSONObject) -> Unit)? = null; private val FILE = setOf("list", "chunk", "thumb", "gone")
     fun file(j: JSONObject) = tell(j)
     fun soothe(v: Boolean) { soothe = v; tell(JSONObject().put("t", "soothe").put("on", v)) }
+    /* night light on the baby phone: 0 off, 1 on, 2 wanted but its page is not open, -1 old version */
+    var glow = -1; private set; var back = 0; private set
+    fun glow(v: Boolean) { glow = if (v) 1 else 0; tell(JSONObject().put("t", "glow").put("on", v)) }
     fun flip() = tell(JSONObject().put("t", "flip"))
     fun focus(x: Float, y: Float) = tell(JSONObject().put("t", "focus").put("x", x.toDouble()).put("y", y.toDouble()))
     fun autoFocus() = tell(JSONObject().put("t", "focus"))

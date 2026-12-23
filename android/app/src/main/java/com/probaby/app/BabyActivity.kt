@@ -27,6 +27,7 @@ class BabyActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
+    private lateinit var lamp: LinearLayout; private var glow = false
     private lateinit var qrBox: LinearLayout; private lateinit var mute: TextView
     private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
     private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
@@ -74,14 +75,17 @@ class BabyActivity : AppCompatActivity() {
         r.addView(bar); f.addView(r, FrameLayout.LayoutParams(FILL, FILL))
         dark = col().apply { gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true; setOnClickListener { wake() }
             addView(icon(R.drawable.ic_moon, 0xFF5A4630.toInt()), lp(dp(40), dp(40))) ; addView(txt(t("Aktif · sentuh", "On · tap"), 13, 0xFF5A5A66.toInt()), lp(WRAP, WRAP, t = dp(12))) }
-        f.addView(dark, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
+        f.addView(dark, FrameLayout.LayoutParams(FILL, FILL))
+        lamp = col().apply { gravity = Gravity.CENTER; setBackgroundColor(0xFFFF7A2E.toInt()); visibility = View.GONE; isClickable = true; contentDescription = t("Tutup lampu malam", "Night light off"); setOnClickListener { BabyService.inst?.glow(false); refresh() }
+            addView(txt(t("Sentuh untuk tutup", "Tap to switch off"), 13, 0xFFB8501A.toInt())) }
+        f.addView(lamp, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
     private fun refresh() {
         mute.visibility = if (Notes.shows(this)) View.VISIBLE else View.GONE
         val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); if (ran && visible && ++gone > 2) off(); return }
-        ran = true; gone = 0
-        s.preview.to = view; if (s.wantPreview == dim || !visible) s.wantPreview = visible && !dim
+        ran = true; gone = 0; glow(s)
+        s.preview.to = view; (visible && !dim && !glow).let { if (s.wantPreview != it) s.wantPreview = it }
         if (front != s.mirrored) { front = s.mirrored; view?.setMirror(front) }
         val code = s.qr(); val n = s.parents; val kind = Net.kind(this)
         if (n > had) { showQr = false; main.postDelayed(auto, 30_000) } else if (n == 0 && had > 0) { showQr = true }
@@ -99,7 +103,13 @@ class BabyActivity : AppCompatActivity() {
     private var visible = false
     private val auto = Runnable { if (had > 0 && !showQr) sleep() }
     private fun bright(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
-    private fun sleep() { dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
+    /* night light, only when it was switched on */
+    private fun glow(s: BabyService) { val want = Prefs(this).glow
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(want)
+        if (want != glow) { glow = want; lamp.visibility = if (want) View.VISIBLE else View.GONE
+            if (want) { view?.visibility = View.INVISIBLE; bright(0.5f) } else if (dim) bright(0.01f) else { view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000) } }
+        val lit = glow && visible; if (s.glowing != lit) s.glows(lit) }
+    private fun sleep() { if (glow) return; dim = true; dark.visibility = View.VISIBLE; view?.visibility = View.INVISIBLE; bright(0.01f); refresh() }
     private fun wake() { dim = false; dark.visibility = View.GONE; view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000); refresh() }
     /* a camera that is in use keeps running; one that nobody used is switched off */
     private fun leave() { val s = BabyService.inst; if (s != null && !s.busy) { main.removeCallbacks(poll); stopService(Intent(this, BabyService::class.java)); goHome(); return }
@@ -112,6 +122,6 @@ class BabyActivity : AppCompatActivity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); gone = 0; if (built && BabyService.inst == null && granted()) { ran = false; ContextCompat.startForegroundService(this, Intent(this, BabyService::class.java)) } }
     private fun stop() { ask(t("Henti kamera?", "Stop camera?"), t("Henti", "Stop")) { off() } }
     override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
-    override fun onStop() { super.onStop(); visible = false; BabyService.inst?.wantPreview = false }
+    override fun onStop() { super.onStop(); visible = false; BabyService.inst?.let { it.wantPreview = false; if (it.glowing) it.glows(false) } }
     override fun onDestroy() { main.removeCallbacksAndMessages(null); BabyService.inst?.preview?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
 }

@@ -11,14 +11,17 @@ import org.webrtc.RendererCommon;
 public final class NightDrawer implements RendererCommon.GlDrawer {
     /** 0 = as it is, 1 = as bright as possible */
     public volatile float lift = 0;
+    /** light from behind: 0 = as it is, 1 = shadows are opened up, the window stays as it is */
+    public volatile float back = 0;
     /** zoom, and the middle of what is shown (0..1, from the top left) */
     public volatile float zoom = 1, cx = 0.5f, cy = 0.5f;
 
     private static final String VERTEX = "varying vec2 tc;\nattribute vec4 in_pos;\nattribute vec4 in_tc;\nuniform mat4 tex_mat;\nuniform vec3 view;\n"
         + "void main() { gl_Position = in_pos; tc = (tex_mat * vec4((in_tc.xy - 0.5) / view.z + view.xy, 0.0, 1.0)).xy; }\n";
-    private static final String BODY = "uniform float lift;\nvoid main() {\n  vec3 c = pick(tc);\n"
+    private static final String BODY = "uniform float lift;\nuniform float back;\nvoid main() {\n  vec3 c = pick(tc);\n"
         + "  float y = max(dot(c, vec3(0.299, 0.587, 0.114)), 0.004);\n"
         + "  float k = min(pow(y, 1.0 - 0.5 * lift) / y, 1.0 + 3.5 * lift);\n"          // dark parts get the most, bright parts stay
+        + "  k *= 1.0 + 1.1 * back * (1.0 - smoothstep(0.05, 0.55, y));\n"
         + "  vec3 b = clamp(c * k, 0.0, 1.0);\n  float g = dot(b, vec3(0.299, 0.587, 0.114));\n"
         + "  gl_FragColor = vec4(mix(b, vec3(g), 0.35 * lift * (1.0 - smoothstep(0.0, 0.25, y))), 1.0);\n}\n";   // coloured grain in the dark is toned down
     private static final String YUV = "uniform sampler2D y_tex;\nuniform sampler2D u_tex;\nuniform sampler2D v_tex;\nvec3 pick(vec2 p) {\n"
@@ -41,7 +44,7 @@ public final class NightDrawer implements RendererCommon.GlDrawer {
         }
         sh.useProgram(); sh.setVertexAttribArray("in_pos", 2, POS); sh.setVertexAttribArray("in_tc", 2, TC);
         GLES20.glUniformMatrix4fv(sh.getUniformLocation("tex_mat"), 1, false, m, 0);
-        GLES20.glUniform3f(sh.getUniformLocation("view"), cx, 1 - cy, Math.max(1, zoom)); GLES20.glUniform1f(sh.getUniformLocation("lift"), lift);
+        GLES20.glUniform3f(sh.getUniformLocation("view"), cx, 1 - cy, Math.max(1, zoom)); GLES20.glUniform1f(sh.getUniformLocation("lift"), lift); GLES20.glUniform1f(sh.getUniformLocation("back"), back);
         GLES20.glViewport(x, y, w, h); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
     }
     @Override public void drawOes(int t, float[] m, int fw, int fh, int x, int y, int w, int h) {

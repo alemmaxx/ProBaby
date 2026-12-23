@@ -36,19 +36,15 @@ class BabyService : Service() {
     private val level get() = if (prefs.cool) 0 else if (prefs.hd > 2) 1 else prefs.hd
     /* how the video goes out: height, pictures a second and what holds it back */
     @Volatile private var vh = 0; @Volatile private var vf = 0; @Volatile private var why = ""
-    /* weak line: half the pictures, each one sharper; tries the full number again after a minute */
-    private var thin = false; private var thinAt = 0L; private var blurAt = 0L
-    private fun thinner() { val now = SystemClock.elapsedRealtime()
-        if (thin) { if (vh == 0 || now - thinAt > 60_000 && vh > 500) { thin = false; blurAt = 0; tune() }; return }
-        if (why != "bandwidth" || vh !in 1..360) { blurAt = 0; return }
-        if (blurAt == 0L) blurAt = now else if (now - blurAt > 3000) { thin = true; thinAt = now; tune() } }
+    private val pace = Pace(); private var cap = Pace.TOP
+    private fun thinner() { val c = pace.step(SystemClock.elapsedRealtime(), vh, why == "bandwidth"); if (c != cap) { cap = c; tune() } }
     private fun measure() { thinner(); val c = clients.values.firstOrNull { it.video }; val pc = c?.let { it.peer?.pc ?: (it.link as? Far)?.pc }; if (pc == null) { vh = 0; vf = 0; why = ""; return }
         try { pc.getStats { r -> r.statsMap.values.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" }?.let { x -> val a = (x.members["frameHeight"] as? Number)?.toInt() ?: 0; val b = (x.members["frameWidth"] as? Number)?.toInt() ?: 0
             vh = minOf(a, b); vf = (x.members["framesPerSecond"] as? Number)?.toInt() ?: 0; why = x.members["qualityLimitationReason"] as? String ?: "" } } } catch (e: Exception) {} }
     /* recording started by hand on the parent phone, 10 minutes at most */
     private var byHand = 0L; private val recMode get() = if (byHand > 0) 3 else prefs.rec
     private var warm = false; private var autoCool = false; private var shot = 0
-    private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far, thin) } }
+    private fun tune() = clients.values.forEach { c -> (c.peer?.pc ?: (c.link as? Far)?.pc)?.let { Rtc.quality(it, level, c.link is Far, cap) } }
     /* the parents' voices, turned down at once if the two phones start to howl */
     private val voice = ArrayList<org.webrtc.AudioTrack>(); private val howl = VoiceTools.Howl(); private var voiceVol = 1.0; private var howlAt = 0L
     private fun voices(t: MediaStreamTrack) { if (t is org.webrtc.AudioTrack) { voice.add(t); vol() } }
@@ -113,7 +109,7 @@ class BabyService : Service() {
     private var hadParent = false; val busy get() = clients.isNotEmpty() || hadParent || prefs.rec > 0
     override fun onTaskRemoved(i: Intent?) { if (up && clients.isEmpty() && !hadParent && prefs.rec == 0) stopSelf() }
     /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
-    fun halt(asked: Line? = null) { clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
+    fun halt(asked: Line? = null) { if (prefs.glow) glow(false); clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
     private fun again() { Notes.show(this, Notes.AGAIN, Notes.again(this)); stopSelf() }
 
     /* listen for parent phones; start again when the WiFi changes */
@@ -175,6 +171,7 @@ class BabyService : Service() {
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
             "flip" -> flip()
+            "glow" -> glow(j.optBoolean("on"))
             "recnow" -> { byHand = if (j.optBoolean("on")) SystemClock.elapsedRealtime() + 600_000 else 0; recording(); camera() }
             "soothe" -> { prefs.soothe = j.optBoolean("on"); soothe.reset(); if (singing) { singing = false; sound.play(0, 0); cry.setOwnSound(false) } }
             "list", "get", "thumb", "del", "keep" -> filer.execute { try { clips.answer(j)?.let { l.send(it) } } catch (e: Exception) {} }   // recordings over mobile data
@@ -243,7 +240,7 @@ class BabyService : Service() {
         if (clients.isNotEmpty()) {
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("vh", vh).put("vf", vf).put("vw", why).put("rn", recorder.last).put("rx", byHand > 0).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("vh", vh).put("vf", vf).put("vw", why).put("rn", recorder.last).put("rx", byHand > 0).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bk", motionTap.back).put("gl", if (!prefs.glow) 0 else if (glowing) 1 else 2).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, 350)
@@ -277,6 +274,15 @@ class BabyService : Service() {
     private fun cool(v: Boolean) { prefs.cool = v; recorder.small = v; motion.reset(); restartCam(); tune(); recording() }
     private fun relight() { if (!light && (Light.at != null || Light.dark)) main.postDelayed({ Light.focus(capturer, fps, level > 0, Light.at) }, 1500); if (light) for (d in longArrayOf(600, 1500, 3000)) main.postDelayed({ if (light) Light.set(this, capturer, fps, true, level > 0) }, d) }
     private fun light(on: Boolean) { light = on && Light.has(this); lightEnd = SystemClock.elapsedRealtime() + 600_000; Light.set(this, capturer, fps, light, level > 0) }
+    /* night light: the baby phone's own screen glows orange, and the camera on that side is used. Only after a parent switches it on. */
+    @Volatile var glowing = false; private set
+    fun glow(on: Boolean) { prefs.glow = on; if (!on) glows(false); onChange?.invoke()
+        // the screen may be asleep: wake it once the page has been told
+        if (on) main.postDelayed({ if (inst === this && prefs.glow && !glowing) try { @Suppress("DEPRECATION") getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "probaby:glow").acquire(3000) } catch (e: Exception) {} }, 1500) }
+    /* told by the page: the glow is really on the screen */
+    fun glows(on: Boolean) { glowing = on
+        if (on && !prefs.front) { prefs.glowBack = "z" + prefs.zone; flip() }
+        else if (!on && !prefs.glow && prefs.glowBack.isNotEmpty()) { val z = prefs.glowBack.drop(1); prefs.glowBack = ""; if (prefs.front) { flip(); prefs.zone = z; applyZone() } } }
     fun flip() { Light.at = null; prefs.front = !prefs.front; prefs.zone = ""; applyZone(); motion.reset(); restartCam(); onChange?.invoke() }
 
     override fun onDestroy() {

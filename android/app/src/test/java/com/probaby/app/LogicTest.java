@@ -164,6 +164,17 @@ public class LogicTest {
         q = new Soothe(); q.step(0, true, true); assertTrue(q.alarm(true));
     }
 
+    @Test public void paceClimbsBack() {
+        Pace p = new Pace(); long t = 0; for (; t < 4000; t += 500) p.step(t, 180, true); assertEquals(12, p.cap());
+        // clear at 540 again, although the line still holds it a little
+        long c = t; for (; t < c + 5500; t += 500) p.step(t, 540, true); assertEquals(18, p.cap());
+        c = t; for (; t < c + 5500; t += 500) p.step(t, 540, true); assertEquals(24, p.cap());
+        // a climb that was too early: down again, and the next try waits longer
+        c = t; for (; t < c + 4000; t += 500) p.step(t, 270, true); assertEquals(12, p.cap());
+        c = t; for (; t < c + 7000; t += 500) p.step(t, 540, false); assertEquals(12, p.cap()); for (; t < c + 11000; t += 500) p.step(t, 540, false); assertEquals(18, p.cap());
+        assertEquals(24, p.step(t, 0, false));
+    }
+
     @Test public void nightReport() {
         java.util.List<long[]> cry = java.util.Arrays.asList(new long[]{5000, 300}, new long[]{20000, 600}, new long[]{90000, 60}), on = java.util.Arrays.asList(new long[]{1000, 10000}, new long[]{15000, 30000});
         Night n = Night.of(cry, on, 2000, 40000);
