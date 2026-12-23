@@ -19,6 +19,8 @@ class LoopTest {
     private fun shot(n: String) { Thread.sleep(700); val b = ins.uiAutomation.takeScreenshot() ?: return; File(c.getExternalFilesDir(null), "$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) } }
     private fun until(what: String, sec: Int, f: () -> Boolean) { val end = System.currentTimeMillis() + sec * 1000; while (System.currentTimeMillis() < end) { if (f()) return; Thread.sleep(200) }; shot("fail"); fail("timeout: $what") }
     private fun act(): ParentActivity? { var a: ParentActivity? = null; val f = { a = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().let { m -> androidx.test.runner.lifecycle.Stage.values().flatMap { m.getActivitiesInStage(it) } }.filterIsInstance<ParentActivity>().firstOrNull { !it.isDestroyed } }; if (Looper.myLooper() == Looper.getMainLooper()) f() else ins.runOnMainSync(f); return a }
+    /* a cry goes in alone: the emulator's own silent microphone must not be mixed into it */
+    private fun weep(v: ShortArray) { val mic = Rtc.baby.onPcm; Rtc.baby.onPcm = null; Thread.sleep(60); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1); Rtc.baby.onPcm = mic }
     private fun ui(f: () -> Unit) = ins.runOnMainSync(f)
     private fun go(a: Class<*>) = c.startActivity(Intent(c, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     private fun sh(s: String) = ins.uiAutomation.executeShellCommand(s).close()
@@ -67,9 +69,9 @@ class LoopTest {
         // crying -> alarm
         ui { ParentService.inst!!.quiet(true) }
         val v = LogicTone.cry()
-        ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        ui { weep(v) }
         // alarm switched off: hears the cry but stays silent, and says so on the screen; the baby still cries when it is switched on again
-        until("baby heard", 25) { BabyService.inst!!.cry.isCrying() || run { ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }; BabyService.inst!!.cry.isCrying() } }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        until("baby heard", 25) { BabyService.inst!!.cry.isCrying() || run { ui { weep(v) }; BabyService.inst!!.cry.isCrying() } }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); weep(v) }
         until("cry alarm", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY }
         shot("5-alarm"); ui { ParentService.inst!!.ok() }; assertNull(ParentService.inst!!.alarm)
 
@@ -104,7 +106,7 @@ class LoopTest {
         // recording: starts by itself on a cry, with the seconds before it; the parent can fetch it
         Copier.off = true; Recorder.CRY_TAIL = 4000; ui { ParentService.inst!!.rec(1, 2) }; until("camera for recording", 15) { BabyService.inst!!.recState == "READY" }; Thread.sleep(9000)
         assertEquals(0, BabyService.inst!!.clips.list().size)
-        ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        ui { BabyService.inst!!.cry.reset(); weep(v) }
         until("recording", 10) { BabyService.inst!!.recState == "WRITING" }
         until("clip saved", 25) { BabyService.inst!!.clips.list().isNotEmpty() }; ui { ParentService.inst!!.ok() }
         val clip = BabyService.inst!!.clips.list().first(); assertTrue(clip.name, "-cry" in clip.name)
@@ -156,7 +158,7 @@ class LoopTest {
         tap("Video terapung"); until("floating", 8) { act()?.isInPictureInPictureMode == true }; Thread.sleep(2500); shot("13f-pip"); val fp = ParentService.inst!!.video.frames; until("floating video moves", 8) { ParentService.inst!!.video.frames > fp + 10 }
         go(MainActivity::class.java); until("whole again", 12) { act()?.isInPictureInPictureMode == false }; Thread.sleep(1500); shot("13g-back")
         // soothing: a cry starts the song and does not ring yet
-        ui { ParentService.inst!!.ok(); ParentService.inst!!.soothe(true) }; Thread.sleep(800); ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        ui { ParentService.inst!!.ok(); ParentService.inst!!.soothe(true) }; Thread.sleep(800); ui { BabyService.inst!!.cry.reset(); weep(v) }
         until("soothing", 5) { ParentService.inst!!.soothing && BabyService.inst!!.sound.kind == 4 }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("13h-soothe"); ui { BabyService.inst!!.cry.reset(); ParentService.inst!!.soothe(false) }; until("song off", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(1200); ui { ParentService.inst!!.ok() }
         // two baby cameras at once (here both are the same phone): pictures, alarm with the name, and off again
         val mainPair = Prefs(c).pair!!; Prefs(c).apply { pair = mainPair.copy(id = "zzzzzzzz"); name("zzzzzzzz", "Bilik dua", true); pair = mainPair }
@@ -185,7 +187,7 @@ class LoopTest {
         ui { ParentService.inst!!.cool(true) }; Thread.sleep(3000); val f3 = ParentService.inst!!.video.frames; until("video in cool mode", 20) { ParentService.inst!!.video.frames > f3 + 10 }
         val n0 = BabyService.inst!!.clips.list().size; ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); ui { ParentService.inst!!.rec(1, 2) }
         until("camera asleep", 25) { !BabyService.inst!!.cameraOn }
-        ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        ui { BabyService.inst!!.cry.reset(); weep(v) }
         until("camera woke", 5) { BabyService.inst!!.cameraOn }; Recorder.CRY_TAIL = 8000; until("cool clip", 40) { BabyService.inst!!.clips.list().size > n0 }; Recorder.CRY_TAIL = 4000
         ui { ParentService.inst!!.ok(); ParentService.inst!!.rec(0, 2); ParentService.inst!!.cool(false) }
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(2000)
@@ -222,7 +224,7 @@ class LoopTest {
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ui { ParentService.inst!!.ok() }
         until("far connected", 60) { ParentService.inst!!.on && ParentService.inst!!.isFar }
         Thread.sleep(3000); assertFalse("video must wait on data", ParentService.inst!!.watching); shot("8-data")
-        ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        ui { weep(v) }
         val calm = ParentService.inst!!.alarm; if (calm == null) until("cry alarm on data", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY || BabyService.inst!!.cry.isCrying() }
         ui { ParentService.inst!!.ok() }; Thread.sleep(1500); tap("Video")
         val f1 = ParentService.inst!!.video.frames; until("video on data", 25) { ParentService.inst!!.video.frames > f1 + 10 }
