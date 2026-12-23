@@ -244,8 +244,8 @@ class LoopTest {
         val g1 = inGallery(); until("save on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Simpan Menangis") } }; until("saved over data", 60) { inGallery() == g1 + 1 }; RecActivity.played = null
         // an unseen recording starts while it is still arriving over data; then all are ticked and deleted
         // forget copies made earlier at home, so this one really comes over data
-        Shelf.dir(c, Prefs(c).pair!!.id).listFiles()?.forEach { if (it.name.endsWith(".mp4") && BabyService.inst!!.clips.list().any { q -> "-all" in q.name && it.name.startsWith(q.name.take(15)) }) it.delete() }
-        Clips.slow = 400; until("play on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") } }; until("plays on data", 15) { RecActivity.played?.endsWith("#") == true }; Clips.slow = 0; Thread.sleep(1500); shot("8c-dataplay"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
+        Shelf.dir(c, Prefs(c).pair!!.id).listFiles()?.forEach { if (it.name.endsWith(".mp4") && BabyService.inst!!.clips.list().any { q -> "-cry" !in q.name && it.name.startsWith(q.name.take(15)) }) it.delete() }
+        Clips.slow = 400; until("play on data", 10) { press(ins.uiAutomation.rootInActiveWindow) { it.startsWith("Main Rakaman Hari ini") || it.startsWith("Main Bergerak Hari ini") } }; until("plays on data", 15) { RecActivity.played?.endsWith("#") == true }; Clips.slow = 0; Thread.sleep(1500); shot("8c-dataplay"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(1200)
         // the baby phone is out of reach: the list is still here
         ins.uiAutomation.performGlobalAction(1); Thread.sleep(800); ui { c.stopService(Intent(c, ParentService::class.java)) }; until("parent off", 5) { ParentService.inst == null }
         go(RecActivity::class.java); until("list without the baby phone", 10) { find(ins.uiAutomation.rootInActiveWindow, "Menangis") }; Thread.sleep(800); shot("8e-offline"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800)
