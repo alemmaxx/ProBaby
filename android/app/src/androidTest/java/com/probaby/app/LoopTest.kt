@@ -80,7 +80,7 @@ class LoopTest {
 
         // baby phone dies -> alarm; comes back -> connects by itself
         ui { c.stopService(Intent(c, BabyService::class.java)) }
-        until("lost alarm", 40) { ParentService.inst!!.alarm == ParentService.Alarm.LOST }
+        until("lost notice", 40) { ParentService.inst!!.told == ParentService.Alarm.LOST }; assertNull(ParentService.inst!!.alarm)      // a notification, not an alarm
         shot("6-lost")
         ui { androidx.core.content.ContextCompat.startForegroundService(c, Intent(c, BabyService::class.java)) }
         until("back", 40) { BabyService.inst?.checkSilence = false; ParentService.inst!!.on }
@@ -157,7 +157,7 @@ class LoopTest {
         go(MainActivity::class.java); until("whole again", 12) { act()?.isInPictureInPictureMode == false }; Thread.sleep(1500); shot("13g-back")
         // soothing: a cry starts the song and does not ring yet
         ui { ParentService.inst!!.ok(); ParentService.inst!!.soothe(true) }; Thread.sleep(800); ui { BabyService.inst!!.cry.reset(); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
-        until("soothing", 5) { ParentService.inst!!.soothing && BabyService.inst!!.sound.kind == 4 }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("13h-soothe"); ui { ParentService.inst!!.soothe(false) }; until("song off", 5) { BabyService.inst!!.sound.kind == 0 }; ui { ParentService.inst!!.ok() }
+        until("soothing", 5) { ParentService.inst!!.soothing && BabyService.inst!!.sound.kind == 4 }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("13h-soothe"); ui { BabyService.inst!!.cry.reset(); ParentService.inst!!.soothe(false) }; until("song off", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(1200); ui { ParentService.inst!!.ok() }
         // two baby cameras at once (here both are the same phone): pictures, alarm with the name, and off again
         val mainPair = Prefs(c).pair!!; Prefs(c).apply { pair = mainPair.copy(id = "zzzzzzzz"); name("zzzzzzzz", "Bilik dua", true); pair = mainPair }
         go(AllActivity::class.java); until("second camera", 30) { ParentService.inst!!.sides.firstOrNull()?.let { it.on && it.video.frames > 20 } == true && ParentService.inst!!.video.frames > 20 }; Thread.sleep(1500); shot("13i-all")
@@ -251,8 +251,7 @@ class LoopTest {
         // baby phone stopped on purpose: rings once, and after OK a swipe closes the parent phone too
         // even when another alarm is ringing at that moment
         ui { ParentService.inst!!.ok(); ParentService.inst!!.ring(ParentService.Alarm.LOST) }
-        ui { BabyService.inst!!.halt() }; Thread.sleep(1500); ui { ParentService.inst!!.ok() }; until("told it was stopped", 10) { ParentService.inst!!.alarm == ParentService.Alarm.STOPPED }
-        ui { ParentService.inst!!.onTaskRemoved(null) }; Thread.sleep(800); assertNotNull(ParentService.inst)
+        ui { BabyService.inst!!.halt() }; Thread.sleep(1500); ui { ParentService.inst!!.ok() }; until("told it was stopped", 10) { ParentService.inst!!.told == ParentService.Alarm.STOPPED }; assertNull(ParentService.inst!!.alarm)
         ui { ParentService.inst!!.ok() }; Thread.sleep(16000); assertNull(ParentService.inst!!.alarm); assertNull(BabyService.inst)
         ui { ParentService.inst!!.onTaskRemoved(null) }; until("closed", 5) { ParentService.inst == null }
         // disconnect from the parent phone and switch the baby camera off with it

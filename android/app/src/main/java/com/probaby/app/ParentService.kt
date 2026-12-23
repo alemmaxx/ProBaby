@@ -22,7 +22,7 @@ import java.net.Socket
 
 /* Runs on the parent's phone: plays the baby's sound and rings when something needs attention */
 class ParentService : Service() {
-    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val AGAIN_MS = 300_000L; private const val CRY_AGAIN_MS = 120_000L }
+    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val CRY_AGAIN_MS = 120_000L }
     enum class Alarm { CRY, LOST, STOPPED, MIC, BATTERY, MY_BATTERY, TEST }
     enum class Trouble { NONE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO, AWAY }
     private val main = Handler(Looper.getMainLooper())
@@ -140,7 +140,7 @@ class ParentService : Service() {
     fun babyOff() { leaving = true; sides.forEach { it.close(true) }; sides = emptyList(); tell(JSONObject().put("t", "off")); main.postDelayed({ stopSelf() }, 700) }
     fun hangUp() { link?.close() }
     val isFar get() = link is Far
-    private fun live() { after = null; on = true; wasOn = true; if (who.isEmpty() && (alarm == Alarm.LOST || alarm == Alarm.STOPPED)) ok(); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
+    private fun live() { on = true; wasOn = true; told = null; for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, "")); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
@@ -228,15 +228,23 @@ class ParentService : Service() {
         else if (sides.isEmpty()) sides = prefs.cams().filter { it.pair.id != me }.take(3).map { Side(this, prefs, it.pair) }
         onChange?.invoke()
     }
-    fun sideBack(x: Side) { quietUntil.remove(Alarm.LOST.name + x.name); if (alarm == Alarm.LOST && who == x.name) ok() }
+    fun sideBack(x: Side) { quietUntil.remove(Alarm.LOST.name + x.name); for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, x.name)) }
 
-    private var after: Alarm? = null
+    /* the last notice about the main baby phone; cleared when it is back */
+    var told: Alarm? = null; private set
+    /* the parent has seen on the screen that the line is lost */
+    fun seen() { if (!on && told == Alarm.LOST) seenLost = true }
     /* from: the name of another baby phone, empty for the main one */
     fun ring(a: Alarm, from: String = "") {
         val now = SystemClock.elapsedRealtime()
         val cur = alarm
+        // only a crying baby rings; everything else is told once with an ordinary notification
+        if (a != Alarm.CRY && a != Alarm.TEST) {
+            if (now < (quietUntil[a.name + from] ?: 0L)) return
+            quietUntil[a.name + from] = when (a) { Alarm.LOST -> Long.MAX_VALUE; Alarm.STOPPED -> 0L; else -> now + 1_800_000L }
+            if (from.isEmpty()) told = a; Notes.show(this, Notes.noticeId(a, from), Notes.notice(this, named(a, from))); onChange?.invoke(); return
+        }
         if (cur == a || now < (quietUntil[a.name + from] ?: 0L)) return
-        if (cur != null && a.ordinal > cur.ordinal && a == Alarm.STOPPED && from.isEmpty()) after = a   // told only once, so keep it for after OK
         if (cur != null && a.ordinal > cur.ordinal) return      // the more serious one stays
         if (talking) talk(false)
         alarm = a; who = from; applySound(); Notes.show(this, Notes.ALERT, Notes.alert(this, alarmText(a)))
@@ -256,15 +264,14 @@ class ParentService : Service() {
     }
     fun ok() {
         val a = alarm ?: return
-        if (a == Alarm.LOST && who.isEmpty()) seenLost = true
-        quietUntil[a.name + who] = SystemClock.elapsedRealtime() + when (a) { Alarm.CRY -> CRY_AGAIN_MS; Alarm.LOST, Alarm.MIC -> AGAIN_MS; Alarm.TEST, Alarm.STOPPED -> 0; else -> 1_800_000L }
+        quietUntil[a.name + who] = SystemClock.elapsedRealtime() + if (a == Alarm.CRY) CRY_AGAIN_MS else 0
         alarm = null; who = ""; applySound(); Notes.hide(this, Notes.ALERT)
         try { player?.stop() } catch (e: Exception) {}; player?.release(); player = null
         try { @Suppress("DEPRECATION") getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) {}
         onChange?.invoke()
-        after?.let { after = null; ring(it) }
     }
-    fun alarmText(a: Alarm) = what(a) + (if (sides.isEmpty() || a == Alarm.TEST || a == Alarm.MY_BATTERY) "" else "\n" + who.ifEmpty { mainName })
+    fun alarmText(a: Alarm) = named(a, who)
+    private fun named(a: Alarm, from: String) = what(a) + (if (sides.isEmpty() || a == Alarm.TEST || a == Alarm.MY_BATTERY) "" else "\n" + from.ifEmpty { mainName })
     private fun what(a: Alarm) = when (a) {
         Alarm.CRY -> t("Bayi menangis", "Baby is crying"); Alarm.LOST -> t("Sambungan terputus", "Connection lost")
         Alarm.STOPPED -> t("Telefon bayi ditutup", "Baby phone was stopped")
@@ -275,7 +282,7 @@ class ParentService : Service() {
     private fun status() { onChange?.invoke() }
 
     override fun onDestroy() {
-        run = false; copier?.close(); inst = null; after = null; main.removeCallbacksAndMessages(null); ok()
+        run = false; copier?.close(); inst = null; main.removeCallbacksAndMessages(null); ok()
         sides.forEach { it.close(false) }; link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
         onChange?.invoke(); super.onDestroy()
     }

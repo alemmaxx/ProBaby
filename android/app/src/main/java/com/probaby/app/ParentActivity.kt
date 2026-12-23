@@ -270,7 +270,8 @@ class ParentActivity : AppCompatActivity() {
         if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > (if (pip) 900_000 else 120_000)) video = false
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
-        status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else t("Menyambung…", "Connecting…")
+        status.text = if (s.on) (if (prefs.sound) t("Mendengar", "Listening") else t("Suara ditutup", "Sound off")) + (if (s.isFar) " · Data" else "") + (if (prefs.quiet) t(" · Alarm tutup", " · Alarm off") else "") + (if (s.moving) t(" · Bergerak", " · Moving") else "") else when (s.told) { ParentService.Alarm.LOST -> t("Terputus · menyambung…", "Lost · connecting…"); ParentService.Alarm.STOPPED -> t("Telefon bayi ditutup", "Baby phone is off"); else -> t("Menyambung…", "Connecting…") }
+        if (visible) s.seen()
         if (s.soothing) status.text = t("Menangis · pujuk…", "Crying · soothing…")
         val dim = ((75 - s.luma) / 45f).coerceIn(0f, 1f); look.lift += ((if (s.on) dim else 0f) - look.lift) * 0.25f      // a dark room is shown brighter
         if (s.speaking) status.text = t("Bercakap…", "Talking…"); status.textSize = if (status.text.length > 20) 14f else 19f

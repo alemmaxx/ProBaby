@@ -13,6 +13,7 @@ object Notes {
     fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("on", t("Aktif", "Running"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET })
+        nm.createNotificationChannel(NotificationChannel("info", t("Notis", "Notices"), NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel("alert", t("Amaran", "Alerts"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
     }
     /* Android demands a "running" note for an app that works in the background; only the person can switch it off, once, on this settings page. Alarms have their own channel. */
@@ -30,6 +31,9 @@ object Notes {
         .setContentTitle(text).setContentText("ProBaby").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setContentIntent(open(c, ParentActivity::class.java))
         .addAction(0, "OK", PendingIntent.getService(c, 1, Intent(c, ParentService::class.java).setAction("ok"), PendingIntent.FLAG_IMMUTABLE)).build()
+    /* line lost, battery, microphone: one ordinary notification, no alarm */
+    fun notice(c: Context, text: String): Notification = NotificationCompat.Builder(c, "info").setSmallIcon(R.drawable.ic_moon).setContentTitle(text.replace("\n", " · ")).setContentText("ProBaby").setAutoCancel(true).setContentIntent(open(c, ParentActivity::class.java)).build()
+    fun noticeId(a: Enum<*>, from: String) = if (from.isEmpty()) 10 + a.ordinal else 1000 + Math.floorMod((a.name + from).hashCode(), 100_000)
     fun show(c: Context, id: Int, n: Notification) { try { c.getSystemService(NotificationManager::class.java).notify(id, n) } catch (e: Exception) {} }
     fun hide(c: Context, id: Int) = c.getSystemService(NotificationManager::class.java).cancel(id)
 }
