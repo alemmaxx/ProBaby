@@ -83,7 +83,6 @@ class Peer(engine: Rtc.Engine, private val link: Link, private val onTrack: (Med
         sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.LOW_COST   // never mobile data
         continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
-        enableCpuOveruseDetection = false       // the phone's video chip does the work; the guess is wrong and slows the video down
     }
     val pc: PeerConnection = engine.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
         override fun onSignalingChange(s: PeerConnection.SignalingState?) {}

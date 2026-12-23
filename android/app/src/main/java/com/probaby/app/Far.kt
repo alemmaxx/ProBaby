@@ -71,7 +71,7 @@ class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, p
     @Volatile override var closed = false; private set
     private var dc: DataChannel? = null; private var ready = false; private var heard = SystemClock.elapsedRealtime(); private var gathered: (() -> Unit)? = null
     private val cfg = PeerConnection.RTCConfiguration(listOf("stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478").map { PeerConnection.IceServer.builder(it).createIceServer() })
-        .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; enableCpuOveruseDetection = false }
+        .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
     val pc: PeerConnection = engine.factory.createPeerConnection(cfg, object : PeerConnection.Observer {
         override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
         override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) { android.util.Log.i("pbfar", "ice $s"); if (s == PeerConnection.IceConnectionState.FAILED) main.post { close() } }

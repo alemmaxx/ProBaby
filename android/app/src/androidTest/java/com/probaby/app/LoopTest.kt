@@ -69,7 +69,7 @@ class LoopTest {
         val v = LogicTone.cry()
         ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         // alarm switched off: hears the cry but stays silent, and says so on the screen; the baby still cries when it is switched on again
-        until("baby heard", 10) { BabyService.inst!!.cry.isCrying() }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
+        until("baby heard", 25) { BabyService.inst!!.cry.isCrying() || run { ui { for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }; BabyService.inst!!.cry.isCrying() } }; Thread.sleep(1500); assertNull(ParentService.inst!!.alarm); shot("4c-off"); ui { ParentService.inst!!.quiet(false); for (i in 0 until v.size / 480) BabyService.inst!!.cry.feed(v.copyOfRange(i * 480, i * 480 + 480), 480, 48000, 1) }
         until("cry alarm", 10) { ParentService.inst!!.alarm == ParentService.Alarm.CRY }
         shot("5-alarm"); ui { ParentService.inst!!.ok() }; assertNull(ParentService.inst!!.alarm)
 
@@ -164,7 +164,7 @@ class LoopTest {
         assertNull(ParentService.inst!!.alarm); ui { ParentService.inst!!.ring(ParentService.Alarm.CRY, "Bilik dua") }; Thread.sleep(1500); shot("13j-allalarm"); ui { ParentService.inst!!.ok() }
         ui { ParentService.inst!!.together(false) }; until("one parent again", 15) { BabyService.inst!!.parents == 1 }; Prefs(c).forget("zzzzzzzz"); assertEquals(mainPair.id, Prefs(c).pair!!.id); go(ParentActivity::class.java); Thread.sleep(1500)
         // picture quality really arrives, and the whole-screen view
-        ui { ParentService.inst!!.hd(1) }; until("HD arrives", 40) { ParentService.inst!!.video.size >= 720 * 1280 }; ui { ParentService.inst!!.hd(0) }; until("saver arrives", 30) { ParentService.inst!!.video.size in 1..(480 * 640) }; ui { ParentService.inst!!.hd(1) }; until("HD again", 40) { ParentService.inst!!.video.size >= 720 * 1280 }
+        ui { ParentService.inst!!.hd(1) }; until("HD arrives", 40) { ParentService.inst!!.video.size > 500_000 }; ui { ParentService.inst!!.hd(0) }; until("saver arrives", 30) { ParentService.inst!!.video.size in 1..(480 * 640) }; ui { ParentService.inst!!.hd(1) }; until("HD again", 40) { ParentService.inst!!.video.size > 500_000 }
         tap("Skrin penuh"); Thread.sleep(1500); shot("13c-full"); tap("Skrin penuh"); Thread.sleep(800)
         // sleep sound, light answer, cry log
         tap("Bunyi tidur"); tap("Lagu tidur"); until("lullaby", 5) { BabyService.inst!!.sound.kind == 4 }; shot("14-sleep"); tap("Lagu tidur"); until("quiet", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(500)

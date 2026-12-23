@@ -83,7 +83,7 @@ class ParentActivity : AppCompatActivity() {
         val pinch = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(d: android.view.ScaleGestureDetector): Boolean { zoom(look.zoom * d.scaleFactor, look.cx, look.cy); return true } })
         stage.setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) pinching = false; if (e.pointerCount > 1) pinching = true; pinch.onTouchEvent(e); touch.onTouchEvent(e); true }
-        fun tool(ic: Int, label: String, about: String, f: () -> Unit) = col().apply { gravity = Gravity.CENTER; background = tapBox(0x99131A2B.toInt(), 12); contentDescription = about; setOnClickListener { f() }; addView(icon(ic, C.CREAM), lp(dp(22), dp(22))); addView(txt(label, 10, C.CREAM).apply { maxLines = 1 }) }
+        fun tool(ic: Int, label: String, about: String, f: () -> Unit) = col().apply { gravity = Gravity.CENTER; background = tapBox(0x99131A2B.toInt(), 12); contentDescription = about; setOnClickListener { f() }; addView(icon(ic, C.CREAM), lp(dp(22), dp(22))); addView(txt(label, 10, C.CREAM).apply { maxLines = 1; gravity = Gravity.CENTER }, lp(FILL, WRAP)) }
         pipBtn = tool(R.drawable.ic_pip, t("Kecilkan", "Float"), t("Video terapung", "Floating video")) { floating() }
         stage.addView(pipBtn, FrameLayout.LayoutParams(dp(56), dp(50), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
         recBtn = tool(R.drawable.ic_rec, t("Rakam", "Rec"), t("Rakam sekarang", "Record now")) { ready { p -> val v = !p.recNow; p.recNow(v); refresh(); Toast.makeText(this, if (v) t("Merakam…", "Recording…") else t("Disimpan dalam Rakaman", "Saved in Record"), Toast.LENGTH_SHORT).show() } }
@@ -286,7 +286,7 @@ class ParentActivity : AppCompatActivity() {
         recBtn.visibility = if (live && !pip && zoneBox == null) View.VISIBLE else View.GONE; if (recBtn.isSelected != s.recNow) { recBtn.isSelected = s.recNow; recBtn.background = tapBox(if (s.recNow) 0xFFE5484D.toInt() else 0x99131A2B.toInt(), 12); (recBtn.getChildAt(1) as TextView).text = if (s.recNow) t("Henti", "Stop") else t("Rakam", "Rec") }
         // tells a weak line from a busy phone
         val slow = s.vf in 1..9 || s.vh in 1..300; netTx.visibility = if (live && !pip && s.vh > 0) View.VISIBLE else View.GONE
-        netTx.text = (if (slow && s.vw == "bandwidth") (if (s.isFar) t("Data lemah · ", "Weak data · ") else t("WiFi lemah · ", "Weak WiFi · ")) else "") + "${s.vh}p · ${s.vf} fps"; netTx.setTextColor(if (slow) C.LAMP else C.CREAM)
+        netTx.text = (if (slow && s.vw == "cpu") t("Telefon bayi sibuk · ", "Baby phone busy · ") else if (slow && s.vw == "bandwidth") (if (s.isFar) t("Data lemah · ", "Weak data · ") else t("WiFi lemah · ", "Weak WiFi · ")) else "") + "${s.vh}p · ${s.vf} fps"; netTx.setTextColor(if (slow) C.LAMP else C.CREAM)
         cover.text = when {
             s.on && !video -> if (prefs.quiet) t("Video tutup\nAlarm tutup", "Video off\nAlarm off") else t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")
