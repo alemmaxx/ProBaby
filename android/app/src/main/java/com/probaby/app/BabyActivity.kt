@@ -28,7 +28,7 @@ class BabyActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
     private lateinit var lamp: LinearLayout; private var glow = false
-    private lateinit var qrBox: LinearLayout; private lateinit var mute: TextView
+    private lateinit var qrBox: LinearLayout; private lateinit var mute: TextView; private lateinit var warn: TextView
     private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
     private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (granted()) begin() else denied() }
@@ -56,6 +56,7 @@ class BabyActivity : AppCompatActivity() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
         status = txt("", 19, C.CREAM, true); r.addView(row().apply { addView(backArrow { leave() }); addView(status, lp(0, WRAP, 1f)) })
         hint = txt("", 14, C.SOFT); r.addView(hint, lp(FILL, WRAP, t = dp(2)))
+        warn = txt(t("App boleh terhenti · Baiki", "App may stop · Fix") + " ›", 15, C.ROSE, true).apply { setPadding(0, dp(8), 0, dp(8)); visibility = View.GONE; setOnClickListener { Stay.fix(this@BabyActivity) } }; r.addView(warn, lp(WRAP, WRAP))
         mute = txt(t("Buang notification", "Remove notification") + " ›", 14, C.LAMP, true).apply { setPadding(0, dp(8), 0, dp(8)); visibility = View.GONE; setOnClickListener { android.widget.Toast.makeText(context, t("Tutup suis ini", "Switch this off"), android.widget.Toast.LENGTH_LONG).show(); try { startActivity(Notes.hidePage(context)) } catch (e: Exception) {} } }; r.addView(mute, lp(WRAP, WRAP))
         val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }
         r.addView(stage, lp(FILL, 0, 1f, t = dp(12), b = dp(12)))
@@ -82,7 +83,7 @@ class BabyActivity : AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
     private fun refresh() {
-        mute.visibility = if (Notes.shows(this)) View.VISIBLE else View.GONE
+        warn.visibility = if (Stay.risk(this)) View.VISIBLE else View.GONE; mute.visibility = if (Notes.shows(this) && !Stay.risk(this)) View.VISIBLE else View.GONE
         val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); if (ran && visible && ++gone > 2) off(); return }
         ran = true; gone = 0; glow(s)
         s.preview.to = view; (visible && !dim && !glow).let { if (s.wantPreview != it) s.wantPreview = it }

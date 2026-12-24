@@ -64,6 +64,7 @@ class ParentActivity : AppCompatActivity() {
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
         val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(backArrow { leave() }); status.maxLines = 1; status.ellipsize = android.text.TextUtils.TruncateAt.END; top.addView(status, lp(0, WRAP, 1f)); top.addView(bat, lp(WRAP, WRAP, l = dp(8))); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
+        warn = txt("", 15, C.ROSE, true).apply { setPadding(0, dp(8), 0, 0); visibility = View.GONE; setOnClickListener { if (Stay.risk(context)) Stay.fix(this@ParentActivity) else Toast.makeText(context, t("Baiki di telefon bayi", "Fix it on the baby phone"), Toast.LENGTH_LONG).show() } }; r.addView(warn, lp(WRAP, WRAP))
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
         view = SurfaceViewRenderer(this).apply { init(Rtc.egl.eglBaseContext, object : RendererCommon.RendererEvents { override fun onFirstFrameRendered() {}
@@ -129,14 +130,14 @@ class ParentActivity : AppCompatActivity() {
         f.addView(alarm, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
 
-    private var pinching = false; private var shape = 0f; private var slide = 0f
+    internal lateinit var warn: TextView; private var pinching = false; private var shape = 0f; private var slide = 0f
     /* an upright picture fills the width; what does not fit above and below is one drag away, and the whole screen (double tap) shows all of it */
     private fun fit() { val v = view ?: return; val w = stage.width; val h = stage.height; if (w == 0 || h == 0 || shape <= 0f) return
         val all = full || pip || zoneBox != null || shape >= 1f; var a = w; var b = (w / shape).toInt(); if (all && b > h) { b = h; a = (h * shape).toInt() }
         val room = maxOf(0f, (b - h) / 2f); slide = if (all) 0f else slide.coerceIn(-room, room); if (v.translationY != slide) v.translationY = slide
         val p = v.layoutParams; if (p.width != a || p.height != b) { p.width = a; p.height = b; v.layoutParams = p } }
     /* only the picture */
-    private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old) it.visibility = if (hide) View.GONE else View.VISIBLE } }
+    private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old && (it !== warn || hide)) it.visibility = if (hide) View.GONE else View.VISIBLE } }
     private fun zoom(z: Float, x: Float, y: Float) { val k = if (z < 1.06f) 1f else z.coerceAtMost(5f); val h = 0.5f / k; look.zoom = k; look.cx = x.coerceIn(h, 1 - h); look.cy = y.coerceIn(h, 1 - h)
         zoomTx.text = "%.1f×".format(java.util.Locale.US, k); zoomTx.visibility = if (k > 1f && !pip) View.VISIBLE else View.GONE }
     /* the video in a small window above other apps; no extra permission is needed */
@@ -277,6 +278,8 @@ class ParentActivity : AppCompatActivity() {
     private fun refresh() {
         if (!built) return
         plan.text = if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else "★ Plan"
+        val mine = Stay.risk(this); val theirs = ParentService.inst?.let { it.on && it.babyRisk } == true
+        warn.visibility = if (!full && !pip && (mine || theirs)) View.VISIBLE else View.GONE; warn.text = if (mine) t("App boleh terhenti · Baiki", "App may stop · Fix") + " ›" else t("App di telefon bayi boleh terhenti", "App on baby phone may stop")
         val cams = if (empty) prefs.cams() else emptyList(); cam.visibility = if (empty && cams.isEmpty()) View.GONE else View.VISIBLE
         cam.text = (if (empty) t("Pilih kamera", "Choose camera") else camName + (ParentService.inst?.sides?.size?.let { if (it > 0) " +$it" else "" } ?: "")) + "  ▾"
         adder.visibility = if (empty) View.VISIBLE else View.GONE

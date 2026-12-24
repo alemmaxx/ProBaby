@@ -85,6 +85,18 @@ fun qrImage(s: String, size: Int): Bitmap {
 fun Activity.ask(title: String, yes: String, on: () -> Unit) = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
     .setTitle(title).setPositiveButton(yes) { _, _ -> on() }.setNegativeButton(t("Batal", "Cancel"), null).show()
 
+/* May the phone put this app to sleep or close it? No app can change that setting itself: it can only notice and lead the way. */
+object Stay {
+    private var at = 0L; private var last = false; private var tries = 0
+    private fun allowed(c: android.content.Context) = c.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+    private fun held(c: android.content.Context) = android.os.Build.VERSION.SDK_INT >= 28 && c.getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
+    fun risk(c: android.content.Context): Boolean { val n = android.os.SystemClock.elapsedRealtime(); if (at == 0L || n - at > 2000) { at = n; last = held(c) || !allowed(c) }; return last }
+    /* first the phone's own question; when that is not enough, the app's settings page */
+    fun fix(a: Activity) { at = 0L
+        android.widget.Toast.makeText(a, if (android.os.Build.MANUFACTURER.equals("vivo", true)) t("Pilih \u201cAllow background power usage\u201d", "Choose \u201cAllow background power usage\u201d") else t("Pilih Benarkan / Tanpa had", "Choose Allow / Unrestricted"), android.widget.Toast.LENGTH_LONG).show()
+        if (!allowed(a) && tries++ % 2 == 0) { a.stayAwake(); return }
+        try { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${a.packageName}"))) } catch (e: Exception) {} }
+}
 /* Android would otherwise put the app to sleep during the night, or when it is closed */
 @android.annotation.SuppressLint("BatteryLife")
 fun Activity.stayAwake() {

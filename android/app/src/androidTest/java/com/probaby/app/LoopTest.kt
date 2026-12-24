@@ -71,6 +71,10 @@ class LoopTest {
         until("video frames", 25) { ParentService.inst!!.video.frames > 20 }
         until("status", 10) { ParentService.inst!!.babyBat >= 0 }
         Thread.sleep(1500); shot("4-parent")
+        // the phone is allowed to stop the app: say so, and stop saying it once that is put right
+        assertFalse(act()!!.warn.visibility == android.view.View.VISIBLE)
+        sh("dumpsys deviceidle whitelist -${c.packageName}"); until("warns that it may stop", 12) { act()!!.warn.visibility == android.view.View.VISIBLE && ParentService.inst!!.babyRisk }; shot("4w-warn")
+        sh("dumpsys deviceidle whitelist +${c.packageName}"); until("warning gone", 12) { act()!!.warn.visibility != android.view.View.VISIBLE && !ParentService.inst!!.babyRisk }
 
         // crying -> alarm
         ui { ParentService.inst!!.quiet(true) }
