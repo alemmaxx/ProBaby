@@ -42,6 +42,16 @@ idle() {
     [ "$R1" -gt 0 ] && [ "$R2" = 0 ] && echo "IDLE $w OK"
   done
 }
-(swipe; idle) 2>&1 | tee shots/swipe.txt
+# a baby phone that has been paired waits for its parent, also after a swipe
+waits() {
+  D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r'); adb shell am force-stop $P
+  adb shell "echo '<map><boolean name=\"paired\" value=\"true\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
+  adb shell am start -W -n $P/.BabyActivity >/dev/null; sleep 8; adb shell input keyevent BACK; sleep 3
+  R1=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); adb shell input keyevent HOME; sleep 2
+  T=$(adb shell am stack list | grep -oE "taskId=[0-9]+: $P" | grep -oE "[0-9]+" | head -1); [ -n "$T" ] && adb shell am stack remove $T; sleep 8
+  R2=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); echo "paired: after back $R1, after swipe $R2"
+  [ "$R1" -gt 0 ] && [ "$R2" -gt 0 ] && echo "WAITS OK"
+}
+(swipe; idle; waits) 2>&1 | tee shots/swipe.txt
 adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt; adb logcat -d -s pbfar:I pb:I | tail -200 > shots/far.txt
-grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 3 ]
+grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ]

@@ -65,6 +65,8 @@ class Prefs(c: Context) {
     /* baby phone: night light wanted, and the bed area of the back camera while the front one is used ("" = not switched) */
     var glow get() = p.getBoolean("glow", false); set(v) { p.edit().putBoolean("glow", v).apply() }
     var glowBack: String get() = p.getString("glowback", "") ?: ""; set(v) { p.edit().putString("glowback", v).apply() }
+    /* baby phone: a parent phone has connected with this QR before */
+    var paired get() = p.getBoolean("paired", false); set(v) { p.edit().putBoolean("paired", v).apply() }
     var sens get() = p.getInt("sens", 1); set(v) { p.edit().putInt("sens", v).apply() }
     var sound get() = p.getBoolean("sound", true); set(v) { p.edit().putBoolean("sound", v).apply() }
 }

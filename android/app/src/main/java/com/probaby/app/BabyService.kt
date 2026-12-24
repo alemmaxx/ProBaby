@@ -75,7 +75,7 @@ class BabyService : Service() {
     /* always a QR: with WiFi it holds the address at home, without it the phones meet over the internet */
     fun qr(): String { val ip = if (port == 0) null else Net.wifiIp(); return Pair(prefs.babyId, prefs.babyKey, ip ?: Net.NONE, if (ip == null) PORT else port).text() }
     /* a new QR: every phone that had the old one is locked out */
-    fun renew() { prefs.newBaby(); clients.keys.toList().forEach { it.close() }; try { server?.close() } catch (e: Exception) {}; server = null; servedIp = null; hadParent = false; serve(); meeting(); onChange?.invoke() }
+    fun renew() { prefs.newBaby(); clients.keys.toList().forEach { it.close() }; try { server?.close() } catch (e: Exception) {}; server = null; servedIp = null; prefs.paired = false; serve(); meeting(); onChange?.invoke() }
 
     override fun onBind(i: Intent?): IBinder? = null
     override fun onCreate() {
@@ -105,9 +105,9 @@ class BabyService : Service() {
     /* Android may close us to free memory and start us again without the camera and microphone.
        It must never look as if it works while it cannot hear: ask for one tap instead (the parent phone rings meanwhile). */
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (i?.action == "stop") { if (up) halt() else stopSelf(); return START_NOT_STICKY }; if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
-    /* swiped away: go on only if there is work (a parent connected this session, or recording) */
-    private var hadParent = false; val busy get() = clients.isNotEmpty() || hadParent || prefs.rec > 0
-    override fun onTaskRemoved(i: Intent?) { if (up && clients.isEmpty() && !hadParent && prefs.rec == 0) stopSelf() }
+    /* "back" or swiped away: once a parent phone has been paired, waiting for it is the work. Only "Stop" ends it. */
+    val busy get() = clients.isNotEmpty() || prefs.paired || prefs.rec > 0
+    override fun onTaskRemoved(i: Intent?) { if (up && !busy) stopSelf() }
     /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
     fun halt(asked: Line? = null) { if (prefs.glow) glow(false); clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
     private fun again() { Notes.show(this, Notes.AGAIN, Notes.again(this)); stopSelf() }
@@ -160,7 +160,7 @@ class BabyService : Service() {
         if (clients.size >= 4) { l.close(); return }
         if (clients.isEmpty()) { cry.reset(); val now = SystemClock.elapsedRealtime(); micSince = now; lastPcm = now; lastReal = now }
         if (l is Link) hold.away(false)     // a phone in the same home: stay on the WiFi, even one without internet
-        val c = Client(l); clients[l] = c; hadParent = true; recording()   // the connection takes over the microphone
+        val c = Client(l); clients[l] = c; if (!prefs.paired) prefs.paired = true; recording()   // the connection takes over the microphone
         if (l is Link) c.peer = Peer(Rtc.baby, l, { t -> voices(t) }, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer(); main.postDelayed({ tune() }, 1500) }
         onChange?.invoke()
     }
@@ -177,7 +177,7 @@ class BabyService : Service() {
             "list", "get", "thumb", "del", "keep" -> filer.execute { try { clips.answer(j)?.let { l.send(it) } } catch (e: Exception) {} }   // recordings over mobile data
             "focus" -> Light.focus(capturer, fps, level > 0, if (j.has("x")) floatArrayOf(j.optDouble("x").toFloat().coerceIn(0f, 1f), j.optDouble("y").toFloat().coerceIn(0f, 1f)) else null)
             "off" -> halt(l)      // a parent phone switches this camera off
-            "bye" -> if (clients.size == 1) hadParent = false
+            "bye" -> {}
             "rec" -> { prefs.rec = j.optInt("m"); prefs.recGb = j.optInt("gb", 5); recording() }
             "cool" -> { autoCool = false; cool(j.optBoolean("on")) }
             "light" -> light(j.optBoolean("on"))
