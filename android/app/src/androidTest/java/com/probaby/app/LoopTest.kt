@@ -225,14 +225,14 @@ class LoopTest {
         go(ProActivity::class.java); Thread.sleep(2000); shot("17-pro")
         var r1 = ""; val done = java.util.concurrent.CountDownLatch(1); ui { Pro.buy(c, "ujian@contoh.com") { u, e -> r1 = u ?: "err $e"; done.countDown() } }; done.await(60, java.util.concurrent.TimeUnit.SECONDS)
         assertTrue(r1, r1.endsWith("/bill1")); val bill = org.json.JSONObject(web("http://10.0.2.2:8091/last"))
-        assertEquals("1200", bill.getString("billAmount")); assertEquals("wiwi8nve", bill.getString("categoryCode")); assertEquals(Pro.waiting(c), bill.getString("billExternalReferenceNo"))
+        assertEquals("1200", bill.getString("billAmount")); assertEquals("wiwi8nve", bill.getString("categoryCode")); assertEquals("1", bill.getString("enableDuitNowQR")); assertEquals("0", bill.getString("chargeDuitNowQR")); assertEquals(Pro.waiting(c), bill.getString("billExternalReferenceNo"))
         Thread.sleep(8000); assertFalse("not paid yet", Pro.paid(c))
         // the buttons themselves: no email, a wrong code, and a second bill opened by mistake
         fun type(n: android.view.accessibility.AccessibilityNodeInfo?, label: String, v: String): Boolean { n ?: return false; if (n.isEditable && n.contentDescription?.toString() == label) return n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply { putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, v) }); return (0 until n.childCount).any { type(n.getChild(it), label, v) } }
         val root = { ins.uiAutomation.rootInActiveWindow }; val first = Pro.waiting(c)
         until("pay button", 10) { pressText(root(), "Bayar RM12") }; until("asks for the email", 10) { find(root(), "Semak email") }
         until("code field", 10) { type(root(), "Kod Pro / Promo", "SALAH2026") }; until("code button", 10) { pressText(root(), "Guna kod") }; until("wrong code", 30) { find(root(), "Kod salah") }; shot("17b-code")
-        until("email field", 10) { type(root(), "Email", "ujian@contoh.com") }; until("pay button again", 10) { pressText(root(), "Bayar RM12") }; until("second bill", 40) { Pro.waits(c).size == 2 }; Thread.sleep(4000); shot("17c-bill"); go(ProActivity::class.java); Thread.sleep(1500)
+        web("http://10.0.2.2:8091/noqr"); until("email field", 10) { type(root(), "Email", "ujian@contoh.com") }; until("pay button again", 10) { pressText(root(), "Bayar RM12") }; until("second bill, without QR", 40) { Pro.waits(c).size == 2 }; Thread.sleep(4000); shot("17c-bill"); go(ProActivity::class.java); Thread.sleep(1500)
         // a forged "I paid" callback changes nothing
         try { web(Pro.base + "pb_callback?order_id=" + Pro.waiting(c) + "&status_id=1") } catch (e: Exception) {}; Thread.sleep(6000); assertFalse("forged", Pro.paid(c))
         web("http://10.0.2.2:8091/pay"); until("Pro active", 30) { Pro.paid(c) }; assertEquals("the first bill was the one paid", first, Pro.code(c)); Thread.sleep(1000); assertTrue(find(ins.uiAutomation.rootInActiveWindow, Pro.code(c))); shot("18-pro-on")

@@ -44,6 +44,14 @@ async function promo(req, code, dev) {
   });
 }
 
+// ToyyibPay answers 200 for failures too, as JSON or plain text
+async function createBill(body) {
+  const text = await (await fetch(`${TOYYIB}/index.php/api/createBill`, { method: 'POST', body })).text();
+  let bill = null; try { bill = JSON.parse(text)?.[0]?.BillCode; } catch { /* not JSON */ }
+  if (bill && /^[A-Za-z0-9]+$/.test(bill)) return bill;
+  console.error('createBill failed:', text.slice(0, 300)); return null;
+}
+
 exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
   try {
     if (req.method !== 'POST') return out(res, 405, { error: 'method' });
@@ -59,11 +67,12 @@ exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
       billReturnUrl: `${FN}/pb_done`, billCallbackUrl: `${FN}/pb_callback`, billExternalReferenceNo: code,
       billTo: email.split('@')[0].replace(/[^a-z0-9 ]/g, ' ').trim().slice(0, 60) || 'Pelanggan', billEmail: email, billPhone: '0123456789',
       billContentEmail: `Terima kasih. Kod Pro anda: ${code}. Simpan kod ini. Boleh guna di ${PHONES} telefon.`,
-      billPaymentChannel: '0', billExpiryDays: '3'
+      billPaymentChannel: '0', billExpiryDays: '3',
+      enableDuitNowQR: '1', chargeDuitNowQR: '0'   // online banking and DuitNow QR; the seller bears the fee
     });
-    const text = await (await fetch(`${TOYYIB}/index.php/api/createBill`, { method: 'POST', body })).text();
-    let bill = null; try { bill = JSON.parse(text)?.[0]?.BillCode; } catch { /* not JSON */ }
-    if (!bill || !/^[A-Za-z0-9]+$/.test(bill)) { console.error('createBill failed:', text.slice(0, 300)); return out(res, 502, { error: 'bill' }); }
+    let bill = await createBill(body);
+    if (!bill) { body.delete('enableDuitNowQR'); body.delete('chargeDuitNowQR'); bill = await createBill(body); }   // QR refused: online banking alone still works
+    if (!bill) return out(res, 502, { error: 'bill' });
     await db.doc(`orders/${code}`).set({ email, dev, amount: PRICE, billCode: bill, status: 'pending', phones: [], createdAt: FieldValue.serverTimestamp() });
     return out(res, 200, { code, url: `${TOYYIB}/${bill}` });
   } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
