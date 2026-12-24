@@ -28,7 +28,13 @@ object Pro {
     private fun p(c: Context) = c.getSharedPreferences("pro", Context.MODE_PRIVATE)
     fun paid(c: Context) = p(c).getBoolean("paid", false)
     fun code(c: Context) = p(c).getString("code", "") ?: ""
-    fun waiting(c: Context) = p(c).getString("wait", "") ?: ""
+    /* bills opened but not seen paid yet, newest last: whichever of them is paid counts */
+    fun waits(c: Context) = (p(c).getString("wait", "") ?: "").split(",").filter { it.isNotEmpty() }
+    fun waiting(c: Context) = waits(c).lastOrNull() ?: ""
+    @Volatile private var sweeping = false
+    fun sweep(c: Context, done: () -> Unit) { val app = c.applicationContext; val all = waits(app); if (all.isEmpty() || paid(app) || sweeping) return; sweeping = true
+        fun next(i: Int) { if (i >= all.size) { sweeping = false; return }; check(app, all[i]) { s -> if (s == "paid") { sweeping = false; done() } else next(i + 1) } }
+        next(0) }
     fun started(c: Context) = p(c).getLong("trial", 0) != 0L
     fun startTrial(c: Context) { if (!started(c)) p(c).edit().putLong("trial", System.currentTimeMillis()).apply() }
     fun daysLeft(c: Context): Int { val t = p(c).getLong("trial", 0); if (t == 0L) return DAYS; val ms = t + DAYS * 86_400_000L - System.currentTimeMillis(); return if (ms <= 0) 0 else ((ms + 86_399_999L) / 86_400_000L).toInt().coerceAtMost(DAYS) }
@@ -44,7 +50,7 @@ object Pro {
 
     fun buy(c: Context, email: String, done: (String?, String?) -> Unit) { val app = c.applicationContext
         Thread { val r = post("pb_buy", JSONObject().put("email", email).put("dev", dev(app))); val code = r?.optString("code") ?: ""; val url = r?.optString("url") ?: ""
-            if (code.isNotEmpty()) p(app).edit().putString("wait", code).apply()
+            if (code.isNotEmpty()) p(app).edit().putString("wait", (waits(app) + code).takeLast(5).joinToString(",")).apply()
             main.post { if (code.isNotEmpty() && url.isNotEmpty()) done(url, null) else done(null, r?.optString("error") ?: "net") } }.start() }
     /* paid, pending, none, full, or net */
     fun check(c: Context, code: String, done: (String) -> Unit) { val app = c.applicationContext
@@ -98,8 +104,7 @@ class ProActivity : AppCompatActivity() {
     private fun fail(s: String) = when (s) { "none", "email" -> if (s == "none") t("Kod salah", "Wrong code") else t("Semak email", "Check the email"); "pending" -> t("Belum dibayar", "Not paid yet"); "full" -> t("Kod sudah penuh", "Code is used up"); "many" -> t("Cuba esok", "Try tomorrow"); "net" -> t("Tiada internet", "No internet"); else -> t("Gagal · Cuba lagi", "Failed · Try again") }
     private fun hide(v: View) { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(v.windowToken, 0) }
     /* back from the payment page: ask until it is paid */
-    private val poll = object : Runnable { override fun run() { if (!visible) return; val w = Pro.waiting(this@ProActivity)
-        if (w.isNotEmpty() && !busy) Pro.check(this@ProActivity, w) { s -> if (s == "paid" && !isFinishing) draw() }
+    private val poll = object : Runnable { override fun run() { if (!visible) return; if (!busy) Pro.sweep(this@ProActivity) { if (!isFinishing) draw() }
         main.postDelayed(this, 5000) } }
     override fun onStart() { super.onStart(); visible = true; main.post(poll) }
     override fun onStop() { super.onStop(); visible = false; main.removeCallbacks(poll) }

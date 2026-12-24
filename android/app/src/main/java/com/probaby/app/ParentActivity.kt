@@ -336,7 +336,7 @@ class ParentActivity : AppCompatActivity() {
         view?.visibility = if (a == null) View.VISIBLE else View.INVISIBLE
     }
     private val poll = object : Runnable { override fun run() { if (!visible) return; if (built) { refresh(); ParentService.inst?.let { bar.push(if (it.on) it.level else 0) } }; window.decorView.postDelayed(this, 400) } }
-    override fun onStart() { super.onStart(); visible = true; ParentService.inst?.unfloat(); if (wantBox) window.decorView.postDelayed({ if (wantBox && visible) { if (android.provider.Settings.canDrawOverlays(this)) boxed() else wantBox = false } }, 1200); ParentService.inst?.retry(); window.decorView.post(poll) }
+    override fun onStart() { super.onStart(); visible = true; Pro.sweep(this) { ParentService.inst?.retry() }; ParentService.inst?.unfloat(); if (wantBox) window.decorView.postDelayed({ if (wantBox && visible) { if (android.provider.Settings.canDrawOverlays(this)) boxed() else wantBox = false } }, 1200); ParentService.inst?.retry(); window.decorView.post(poll) }
     override fun onStop() { super.onStop(); visible = false; if (finder != null) close(); ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.let { if (it.box == null) it.watching = false } }
     override fun onDestroy() { ParentService.inst?.video?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
 }

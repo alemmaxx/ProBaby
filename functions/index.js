@@ -54,7 +54,7 @@ exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
 
     const code = newCode();
     const body = new URLSearchParams({
-      userSecretKey: KEY.value(), categoryCode: CATEGORY, billName: 'ProBaby Pro', billDescription: `ProBaby Pro sekali bayar. Kod ${code}`,
+      userSecretKey: KEY.value(), categoryCode: CATEGORY, billName: 'ProBaby Pro', billDescription: 'ProBaby Pro sekali bayar untuk 3 telefon',
       billPriceSetting: '1', billPayorInfo: '1', billAmount: String(PRICE * 100),
       billReturnUrl: `${FN}/pb_done`, billCallbackUrl: `${FN}/pb_callback`, billExternalReferenceNo: code,
       billTo: email.split('@')[0].replace(/[^a-z0-9 ]/g, ' ').trim().slice(0, 60) || 'Pelanggan', billEmail: email, billPhone: '0123456789',
