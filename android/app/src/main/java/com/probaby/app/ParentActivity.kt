@@ -278,8 +278,8 @@ class ParentActivity : AppCompatActivity() {
     private fun refresh() {
         if (!built) return
         plan.text = if (Pro.paid(this)) t("★ Pro aktif", "★ Pro active") else "★ Plan"
-        val mine = Stay.risk(this); val theirs = ParentService.inst?.let { it.on && it.babyRisk } == true
-        warn.visibility = if (!full && !pip && (mine || theirs)) View.VISIBLE else View.GONE; warn.text = if (mine) t("App boleh terhenti · Baiki", "App may stop · Fix") + " ›" else t("App di telefon bayi boleh terhenti", "App on baby phone may stop")
+        val myRisk = Stay.risk(this); val theirs = ParentService.inst?.let { it.on && it.babyRisk } == true
+        warn.visibility = if (!full && !pip && (myRisk || theirs)) View.VISIBLE else View.GONE; warn.text = if (myRisk) t("App boleh terhenti · Baiki", "App may stop · Fix") + " ›" else t("App di telefon bayi boleh terhenti", "App on baby phone may stop")
         val cams = if (empty) prefs.cams() else emptyList(); cam.visibility = if (empty && cams.isEmpty()) View.GONE else View.VISIBLE
         cam.text = (if (empty) t("Pilih kamera", "Choose camera") else camName + (ParentService.inst?.sides?.size?.let { if (it > 0) " +$it" else "" } ?: "")) + "  ▾"
         adder.visibility = if (empty) View.VISIBLE else View.GONE
