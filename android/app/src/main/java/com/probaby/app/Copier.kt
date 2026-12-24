@@ -21,11 +21,11 @@ object Shelf {
 
 /* At home, every finished recording is copied to this phone by itself: it plays at once, also when the baby phone is off */
 class Copier(private val s: ParentService, private val prefs: Prefs) {
-    companion object { @Volatile var off = false; private const val PIECE = 60_000_000L }
+    companion object { @Volatile var off = false; @Volatile var polite = true; private const val PIECE = 60_000_000L }
     @Volatile private var run = true; private var done = ""; private var again = 0L
     init { Thread({ while (run) { SystemClock.sleep(2500); try { if (ready() && (s.newest != done || SystemClock.elapsedRealtime() > again)) session() } catch (e: Exception) {} } }, "pb-copy").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() } }
     fun close() { run = false }
-    private fun ready() = run && !off && s.on && !s.isFar && s.newest.isNotEmpty()
+    private fun ready() = run && !off && !(polite && s.tight) && s.on && !s.isFar && s.newest.isNotEmpty()
     private fun session() {
         val p = prefs.pair ?: return; val now = s.newest; again = SystemClock.elapsedRealtime() + 600_000
         val k = Socket(); try { k.connect(InetSocketAddress(p.ip, p.port), 3000) } catch (e: Exception) { try { k.close() } catch (x: Exception) {}; return }

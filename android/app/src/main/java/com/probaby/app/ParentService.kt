@@ -34,6 +34,8 @@ class ParentService : Service() {
     var level = 0; private set; var babyBat = -1; private set; var babyCharging = false; private set; var micOk = true; private set
     var hd = 1; private set; var cool = false; private set; var heat = 0; private set; var sound = 0; private set; var light = 0; private set; var log: org.json.JSONArray? = null; private set; var watch: org.json.JSONArray? = null; private set
     /* sending quality as measured by the baby phone, its newest recording, recording by hand */
+    /* the video is being watched on a line that is too narrow, now or in the last minute: nothing else may use that line */
+    @Volatile private var weakAt = -100_000L; val tight get() = watching && android.os.SystemClock.elapsedRealtime() - weakAt < 60_000
     var vh = 0; private set; var vf = 0; private set; var vw = ""; private set; @Volatile var newest = ""; private set; var recNow = false; private set
     private var copier: Copier? = null
     fun recNow(v: Boolean) { recNow = v; tell(JSONObject().put("t", "recnow").put("on", v)) }
@@ -159,7 +161,7 @@ class ParentService : Service() {
         if (j.optString("t") in FILE) { onFile?.invoke(j); return }
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
-        vh = j.optInt("vh"); vf = j.optInt("vf"); vw = j.optString("vw"); newest = j.optString("rn"); recNow = j.optBoolean("rx"); soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); back = j.optInt("bk"); glow = j.optInt("gl", -1); babyRisk = j.optBoolean("bg"); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
+        vh = j.optInt("vh"); vf = j.optInt("vf"); vw = j.optString("vw"); if (watching && vw == "bandwidth" && vh in 1..400) weakAt = android.os.SystemClock.elapsedRealtime(); newest = j.optString("rn"); recNow = j.optBoolean("rx"); soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); back = j.optInt("bk"); glow = j.optInt("gl", -1); babyRisk = j.optBoolean("bg"); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
         babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
