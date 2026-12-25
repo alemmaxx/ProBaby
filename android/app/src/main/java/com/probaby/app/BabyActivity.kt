@@ -43,7 +43,7 @@ class BabyActivity : AppCompatActivity() {
     /* opened by the phone itself after a restart: works from the lock screen, then lets the screen go off */
     private var boot = false
     private fun boots(i: Intent) { if (!i.getBooleanExtra("boot", false)) return
-        i.removeExtra("boot"); boot = true; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        i.removeExtra("boot"); boot = true; showQr = false; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         main.postDelayed({ if (boot) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }, 20_000) }
     override fun onUserInteraction() { super.onUserInteraction(); if (boot) { boot = false; if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
     private fun denied() = setContentView(col().apply {
