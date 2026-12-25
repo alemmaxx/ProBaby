@@ -38,6 +38,7 @@
                 <data android:scheme="probaby" android:host="pro" />
             </intent-filter>
         </activity>
+        <activity android:name=".TermsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".SongsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".AllActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".LogActivity" android:exported="false" android:screenOrientation="portrait" />

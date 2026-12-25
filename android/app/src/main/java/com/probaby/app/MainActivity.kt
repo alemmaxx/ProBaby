@@ -28,14 +28,14 @@ class MainActivity : AppCompatActivity() {
         val p = Prefs(this); val r = col().apply { setPadding(dp(24), dp(16), dp(24), dp(20)) }
         r.background = Sky(this, true); window.statusBarColor = Sky.TOP; window.navigationBarColor = Sky.CLOUD
         val lang = txt("BM | EN", 14, C.CREAM, true).apply { text = if (p.en) "BM  |  [EN]" else "[BM]  |  EN"; setPadding(dp(14), dp(12), dp(14), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
-        r.addView(row().apply { addView(planChip()); addView(View(context), lp(0, 1, 1f)); addView(lang) }, lp(FILL, WRAP))
+        r.addView(row().apply { addView(planChip().apply { setOnClickListener { agreed(ProActivity::class.java) { startActivity(Intent(context, ProActivity::class.java)) } } }); addView(View(context), lp(0, 1, 1f)); addView(lang) }, lp(FILL, WRAP))
         r.addView(View(this), lp(1, 0, 0.6f))
         r.addView(icon(R.drawable.ic_fg).apply { imageTintList = null; scaleX = 1.5f; scaleY = 1.5f }, lp(dp(110), dp(110)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         r.addView(txt("ProBaby", 34, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         r.addView(txt(t("Telefon ini untuk?", "This phone is for?"), 16, C.CREAM).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         r.addView(View(this), lp(1, 0, 0.5f))
-        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { page(BabyActivity::class.java) }, lp(FILL, WRAP))
-        r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { page(ParentActivity::class.java) }, lp(FILL, WRAP, t = dp(14)))
+        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { agreed(BabyActivity::class.java) { page(BabyActivity::class.java) } }, lp(FILL, WRAP))
+        r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { agreed(ParentActivity::class.java) { page(ParentActivity::class.java) } }, lp(FILL, WRAP, t = dp(14)))
         if (BabyService.inst == null && ParentService.inst == null) fresh?.let { n ->
             lateinit var b: android.widget.TextView
             b = big(t("Kemas kini", "Update") + " (${n.mb} MB)", C.MINT, C.NIGHT) { if (!busy) { busy = true
@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         }
         r.addView(View(this), lp(1, 0, 1.5f))
         r.addView(txt(t("Tetap jenguk bayi anda", "Keep checking on your baby"), 13, Sky.INK, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
+        r.addView(txt(t("Terma & Privasi", "Terms & Privacy"), 13, Sky.INK, true).apply { gravity = Gravity.CENTER; setPadding(dp(12), dp(8), dp(12), dp(4)); paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG; setOnClickListener { startActivity(Intent(context, TermsActivity::class.java)) } }, lp(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL })
         r.addView(txt("v" + packageManager.getPackageInfo(packageName, 0).versionName, 12, Sky.INK).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         setContentView(r)
         androidx.core.view.WindowCompat.getInsetsController(window, r).isAppearanceLightNavigationBars = true   // only after the page exists

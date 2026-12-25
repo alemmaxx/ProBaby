@@ -40,7 +40,13 @@ class LoopTest {
         go(MainActivity::class.java); Thread.sleep(5000); shot("1-home")
         until("update button", 10) { pressText(ins.uiAutomation.rootInActiveWindow, "Kemas kini (3 MB)") }
         until("damaged file refused", 20) { find(ins.uiAutomation.rootInActiveWindow, "Gagal · Cuba lagi") }; assertFalse(File(c.cacheDir, "update/ProBaby.apk").exists())
-        tap("Plan"); until("plan page", 10) { find(ins.uiAutomation.rootInActiveWindow, "Guna kod") }; shot("1b-plan"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800)
+        // nothing on the first page opens before the terms are read to the end, ticked and agreed to
+        val rt = { ins.uiAutomation.rootInActiveWindow }
+        tap("Plan"); until("terms first", 10) { find(rt(), "Baca sampai habis dulu") }; shot("1a-terms"); assertFalse(Terms.ok(c)); pressText(rt(), "Teruskan"); Thread.sleep(500); assertFalse(Terms.ok(c))
+        fun down(n: android.view.accessibility.AccessibilityNodeInfo?): Boolean { n ?: return false; if (n.isScrollable) return n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return (0 until n.childCount).any { down(n.getChild(it)) } }
+        until("read to the end", 40) { down(rt()); Thread.sleep(500); find(rt(), "Saya dah baca dan setuju") }; pressText(rt(), "Teruskan"); Thread.sleep(500); assertFalse("not ticked yet", Terms.ok(c))
+        until("tick", 10) { pressText(rt(), "Saya dah baca dan setuju") }; Thread.sleep(500); shot("1a-terms-end"); until("continue", 10) { pressText(rt(), "Teruskan"); Thread.sleep(400); Terms.ok(c) }
+        until("plan page", 10) { find(ins.uiAutomation.rootInActiveWindow, "Guna kod") }; shot("1b-plan"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800)
         go(ParentActivity::class.java); until("look inside without a camera", 10) { find(ins.uiAutomation.rootInActiveWindow, "+ Tambah kamera bayi") }; shot("2-pair"); assertNull(ParentService.inst)
         for (b in listOf("Video", "Suara", "Lampu")) tap(b); tap("Bunyi tidur"); tap("Hujan"); shot("2b-sleep"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(600); tap("Lagi"); shot("2c-more"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(600)
         tap("Rakaman"); Thread.sleep(1500); shot("2d-rec"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800); assertNull(ParentService.inst)
