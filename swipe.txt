@@ -1,0 +1,19 @@
+restarting adbd as root
+Added: com.probaby.app
+Starting: Intent { cmp=com.probaby.app/.BabyActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.probaby.app/.BabyActivity
+TotalTime: 1082
+WaitTime: 1086
+Complete
+task 11 pid 10981
+left in recents: 0
+pid after 10981, recording 830834 -> 1013951 bytes, listening: 2
+SWIPE OK
+Baby idle: running before 1, after swipe 0
+IDLE Baby OK
+Parent idle: running before 1, after swipe 0
+IDLE Parent OK
+paired: after back 1, after swipe 1
+WAITS OK
