@@ -284,8 +284,8 @@ class LoopTest {
         ParentService.plugged = true; ParentService.restAfter = 0; Thread.sleep(6500); assertFalse("on the charger it stays awake", ParentService.inst!!.resting)
         ParentService.plugged = false; until("rests on battery", 40) { ParentService.inst!!.resting }
         Thread.sleep(75_000)     // the quick tries are over
-        val fb = System.currentTimeMillis(); go(BabyActivity::class.java); until("baby returns", 15) { BabyService.inst != null }; BabyService.inst!!.checkSilence = false
-        until("back by itself", 50) { ParentService.inst!!.on }; android.util.Log.i("pbfar", "returned after ${System.currentTimeMillis() - fb} ms"); until("awake again", 8) { !ParentService.inst!!.resting }; ParentService.plugged = null; ParentService.restAfter = 600_000L; go(ParentActivity::class.java); ui { ParentService.inst!!.ok() }
+        val fz = System.currentTimeMillis(); go(BabyActivity::class.java); until("baby returns", 15) { BabyService.inst != null }; BabyService.inst!!.checkSilence = false
+        until("back by itself", 50) { ParentService.inst!!.on }; android.util.Log.i("pbfar", "returned after ${System.currentTimeMillis() - fz} ms"); until("awake again", 8) { !ParentService.inst!!.resting }; ParentService.plugged = null; ParentService.restAfter = 600_000L; go(ParentActivity::class.java); ui { ParentService.inst!!.ok() }
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")
         // swiped away while working: both go on
