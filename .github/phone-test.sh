@@ -6,7 +6,7 @@ adb logcat -c
 echo 'TOYYIBPAY_SECRET_KEY=test' > functions/.secret.local; echo 'TOYYIB_URL=http://127.0.0.1:8091' > functions/.env.local
 python3 .github/fake-toyyib.py >/dev/null 2>&1 &
 (cd functions && npm install --no-audit --no-fund --silent)
-npx -y firebase-tools@14 emulators:start --only firestore,functions --project kukusanmy > shots/meet.txt 2>&1 &
+npx -y firebase-tools@14 emulators:start --only firestore,functions,auth --project kukusanmy > shots/meet.txt 2>&1 &
 for i in $(seq 90); do grep -q "All emulators ready" shots/meet.txt && break; sleep 2; done
 G="gradle -p android assembleDebug assembleDebugAndroidTest --no-daemon -q"; $G || { sleep 60; $G; } || exit 1
 adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
@@ -53,5 +53,6 @@ waits() {
   [ "$R1" -gt 0 ] && [ "$R2" -gt 0 ] && echo "WAITS OK"
 }
 (swipe; idle; waits) 2>&1 | tee shots/swipe.txt
+bash .github/owner-test.sh 2>&1 | tee shots/owner.txt
 adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt; adb logcat -d -s pbfar:I pb:I | tail -200 > shots/far.txt
-grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ]
+grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt

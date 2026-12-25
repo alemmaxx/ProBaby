@@ -4,6 +4,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
 const { randomInt, createHash } = require('node:crypto');
 
 initializeApp();
@@ -111,6 +112,31 @@ exports.pb_check = onRequest(OPT, async (req, res) => {
 exports.pb_callback = onRequest(OPT, async (req, res) => {
   try { const c = String(req.body?.order_id || req.query?.order_id || ''); res.status(200).send(okCode(c) ? await settle(c) : 'none'); }
   catch (e) { console.error(e); res.status(500).send('ERR'); }
+});
+
+// Sales page of the owner. The login project is shared with other apps where anyone can register an address,
+// so only a real Google sign-in with this verified address counts.
+const OWNER = 'kukusanlegacy@gmail.com';
+const isOwner = (t) => t?.email === OWNER && t.email_verified === true && t.firebase?.sign_in_provider === 'google.com';
+exports.pb_owner = onRequest({ ...OPT, cors: ['https://procentralizeapp.web.app'] }, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    if (req.method !== 'POST') return out(res, 405, { error: 'method' });
+    let who = null; try { who = await getAuth().verifyIdToken(String(req.get('authorization') || '').replace(/^Bearer /, '')); } catch { return out(res, 401, { error: 'login' }); }
+    if (!isOwner(who)) return out(res, 403, { error: 'owner' });
+    // bills still open (they live 3 days): ask once more whether they were paid
+    const since = new Date(Date.now() - 4 * 86400e3);
+    const recent = await db.collection('orders').where('createdAt', '>=', since).orderBy('createdAt', 'desc').limit(50).get();
+    await Promise.all(recent.docs.filter((d) => d.data().status === 'pending').slice(0, 15).map((d) => settle(d.id).catch(() => null)));
+    const [paid, total, list, promos] = await Promise.all([
+      db.collection('orders').where('status', '==', 'paid').select('amount').get(), db.collection('orders').count().get(),
+      db.collection('orders').orderBy('createdAt', 'desc').limit(500).get(), db.collection('promos').select('phones').get()]);
+    const at = (x) => x?.toMillis?.() || 0;
+    return out(res, 200, {
+      paid: paid.size, rm: paid.docs.reduce((n, d) => n + (Number(d.data().amount) || 0), 0), total: total.data().count,
+      promo: promos.docs.reduce((n, d) => n + (d.data().phones || []).length, 0), max: PHONES,
+      orders: list.docs.map((d) => { const o = d.data(); return { code: d.id, email: o.email, amount: o.amount, status: o.status, at: at(o.createdAt), paidAt: at(o.paidAt), phones: (o.phones || []).length }; }) });
+  } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
 });
 
 exports.pb_done = onRequest(OPT, async (req, res) => {
