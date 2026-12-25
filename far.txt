@@ -1,0 +1,131 @@
+--------- beginning of main
+12-25 22:59:15.364  5761  5761 I pbfar   : parent: try 1
+12-25 22:59:17.894  5761  5761 I pbfar   : parent: note left
+12-25 22:59:17.897  5761  5761 I pbfar   : baby: note found
+12-25 22:59:17.924  5761  5953 I pbfar   : ice CHECKING
+12-25 22:59:17.943  5761  5761 I pbfar   : parent: reply
+12-25 22:59:17.949  5761  5953 I pbfar   : ice CONNECTED
+12-25 22:59:17.978  5761  5958 I pbfar   : ice CHECKING
+12-25 22:59:17.995  5761  5958 I pbfar   : ice CONNECTED
+12-25 22:59:17.995  5761  5958 I pbfar   : ice COMPLETED
+12-25 22:59:17.995  5761  5761 I pbfar   : parent: note arrived
+12-25 22:59:25.628  5761  5958 I pbfar   : ice CLOSED
+12-25 22:59:25.689  5761  5953 I pbfar   : ice DISCONNECTED
+12-25 22:59:25.713  5761  5953 I pbfar   : ice CLOSED
+12-25 22:59:26.991  5761  5761 I pbfar   : parent: try 1
+12-25 22:59:29.519  5761  5761 I pbfar   : parent: note left
+12-25 22:59:29.522  5761  5761 I pbfar   : baby: note found
+12-25 22:59:29.542  5761  5953 I pbfar   : ice CHECKING
+12-25 22:59:29.559  5761  5761 I pbfar   : parent: reply
+12-25 22:59:29.564  5761  5953 I pbfar   : ice CONNECTED
+12-25 22:59:29.590  5761  5958 I pbfar   : ice CHECKING
+12-25 22:59:29.592  5761  5958 I pbfar   : ice CONNECTED
+12-25 22:59:29.594  5761  5761 I pbfar   : parent: note arrived
+12-25 22:59:29.594  5761  5958 I pbfar   : ice COMPLETED
+12-25 22:59:29.703  5761  5804 I pbfar   : left home: back after 3 s
+12-25 22:59:36.808  5761  5958 I pbfar   : ice CLOSED
+12-25 22:59:36.848  5761  5953 I pbfar   : ice DISCONNECTED
+12-25 22:59:36.863  5761  5953 I pbfar   : ice CLOSED
+12-25 23:00:12.122  5761  5761 I pbfar   : parent: try 1
+12-25 23:00:14.640  5761  5761 I pbfar   : parent: note left
+12-25 23:00:14.710  5761  5761 I pbfar   : parent: note arrived
+12-25 23:00:20.563  5761  5761 I pbfar   : baby: note found
+12-25 23:00:20.592  5761  5953 I pbfar   : ice CHECKING
+12-25 23:00:20.608  5761  5761 I pbfar   : parent: reply
+12-25 23:00:20.617  5761  5953 I pbfar   : ice CONNECTED
+12-25 23:00:20.632  5761  5958 I pbfar   : ice CHECKING
+12-25 23:00:20.636  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:00:20.636  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:00:20.636  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:00:20.863  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:00:22.125  5761  5958 I pbfar   : ice CLOSED
+12-25 23:00:22.186  5761  5953 I pbfar   : ice DISCONNECTED
+12-25 23:00:22.198  5761  5953 I pbfar   : ice CLOSED
+12-25 23:00:59.721  5761  5761 I pbfar   : parent: try 1
+12-25 23:01:02.245  5761  5761 I pbfar   : parent: note left
+12-25 23:01:02.331  5761  5761 I pbfar   : parent: note arrived
+12-25 23:01:12.731  5761  5958 I pbfar   : ice CLOSED
+12-25 23:01:32.787  5761  5804 I pb      : sizes 285950 light 250853
+12-25 23:02:08.874  5761  5804 I pb      : focus 0.5, 0.48220438
+12-25 23:02:09.076  5761  5804 I pb      : video 720p 7 fps none
+12-25 23:04:52.280  5761  5761 I pbfar   : parent: try 1
+12-25 23:04:54.796  5761  5761 I pbfar   : parent: note left
+12-25 23:04:54.822  5761  5761 I pbfar   : baby: note found
+12-25 23:04:54.873  5761  5953 I pbfar   : ice CHECKING
+12-25 23:04:54.873  5761  5761 I pbfar   : parent: note arrived
+12-25 23:04:54.889  5761  5761 I pbfar   : parent: reply
+12-25 23:04:54.894  5761  5953 I pbfar   : ice CONNECTED
+12-25 23:04:54.911  5761  5958 I pbfar   : ice CHECKING
+12-25 23:04:54.912  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:04:54.912  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:04:54.913  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:04:55.141  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:05:18.802  5761  5958 I pbfar   : ice CLOSED
+12-25 23:05:19.267  5761  5953 I pbfar   : ice DISCONNECTED
+12-25 23:05:19.917  5761  5953 I pbfar   : ice CLOSED
+12-25 23:05:24.505  5761  5761 I pbfar   : parent: try 1
+12-25 23:05:27.032  5761  5761 I pbfar   : parent: note left
+12-25 23:05:27.035  5761  5761 I pbfar   : baby: note found
+12-25 23:05:27.062  5761  5953 I pbfar   : ice CHECKING
+12-25 23:05:27.063  5761  5761 I pbfar   : parent: note arrived
+12-25 23:05:27.085  5761  5761 I pbfar   : parent: reply
+12-25 23:05:27.088  5761  5953 I pbfar   : ice CONNECTED
+12-25 23:05:27.108  5761  5958 I pbfar   : ice CHECKING
+12-25 23:05:27.109  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:05:27.109  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:05:27.109  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:05:27.258  5761  5804 I pbfar   : again after 4205 ms
+12-25 23:05:27.328  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:05:49.497  5761  5953 I pbfar   : ice CLOSED
+12-25 23:05:49.554  5761  5958 I pbfar   : ice DISCONNECTED
+12-25 23:05:49.578  5761  5958 I pbfar   : ice CLOSED
+12-25 23:05:49.728  5761  5761 I pbfar   : parent: try 1
+12-25 23:05:52.272  5761  5761 I pbfar   : parent: note left
+12-25 23:05:52.295  5761  5761 I pbfar   : parent: note arrived
+12-25 23:06:14.740  5761  5958 I pbfar   : ice CLOSED
+12-25 23:06:17.742  5761  5761 I pbfar   : parent: try 2
+12-25 23:06:20.253  5761  5761 I pbfar   : parent: note left
+12-25 23:06:20.275  5761  5761 I pbfar   : parent: note arrived
+12-25 23:06:42.748  5761  5958 I pbfar   : ice CLOSED
+12-25 23:06:45.750  5761  5761 I pbfar   : parent: try 3
+12-25 23:06:48.271  5761  5761 I pbfar   : parent: note left
+12-25 23:06:48.292  5761  5761 I pbfar   : parent: note arrived
+12-25 23:07:10.761  5761  5958 I pbfar   : ice CLOSED
+12-25 23:07:15.759  5761  5761 I pbfar   : parent: try 4
+12-25 23:07:18.280  5761  5761 I pbfar   : parent: note left
+12-25 23:07:18.301  5761  5761 I pbfar   : parent: note arrived
+12-25 23:07:41.200  5761  5761 I pbfar   : baby: note found
+12-25 23:07:41.854  5761  5761 I pbfar   : parent: baby phone is back
+12-25 23:07:41.980  5761  5958 I pbfar   : ice CLOSED
+12-25 23:07:42.131  5761  5953 I pbfar   : ice CHECKING
+12-25 23:07:42.169  5761  5761 I pbfar   : parent: try 1
+12-25 23:07:42.248  5761  5761 I pbfar   : baby: note found
+12-25 23:07:42.376  5761  5761 I pbfar   : parent: baby phone is back
+12-25 23:07:42.431  5761  5953 I pbfar   : ice CHECKING
+12-25 23:07:44.737  5761  5761 I pbfar   : parent: note left
+12-25 23:07:44.742  5761  5761 I pbfar   : baby: note found
+12-25 23:07:44.756  5761  5953 I pbfar   : ice CHECKING
+12-25 23:07:44.806  5761  5761 I pbfar   : parent: reply
+12-25 23:07:44.811  5761  5953 I pbfar   : ice CONNECTED
+12-25 23:07:44.822  5761  5958 I pbfar   : ice CHECKING
+12-25 23:07:44.827  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:07:44.827  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:07:44.827  5761  5958 I pbfar   : ice CONNECTED
+12-25 23:07:44.828  5761  5761 I pbfar   : parent: note arrived
+12-25 23:07:44.869  5761  5804 I pbfar   : returned after 4858 ms
+12-25 23:07:45.080  5761  5958 I pbfar   : ice COMPLETED
+12-25 23:07:51.974  5761  5958 I pbfar   : ice CLOSED
+12-25 23:07:52.096  5761  5953 I pbfar   : ice DISCONNECTED
+12-25 23:07:52.112  5761  5953 I pbfar   : ice CLOSED
+12-25 23:07:55.860  5761  5953 I pbfar   : ice CLOSED
+12-25 23:07:55.864  5761  5953 I pbfar   : ice CLOSED
+12-25 23:08:00.498  5761  5761 I pbfar   : parent: try 1
+12-25 23:08:03.024  5761  5761 I pbfar   : parent: note left
+12-25 23:08:03.044  5761  5761 I pbfar   : parent: note arrived
+12-25 23:08:12.455  5761  5958 I pbfar   : ice CLOSED
+12-25 23:08:13.951  5761  5761 I pbfar   : baby: note found
+12-25 23:08:14.717  5761  5953 I pbfar   : ice CHECKING
+12-25 23:08:15.379  5761  5761 I pbfar   : baby: note found
+12-25 23:08:15.411  5761  5953 I pbfar   : ice CHECKING
+12-25 23:08:23.310  5761  5953 I pbfar   : ice CLOSED
+12-25 23:08:23.315  5761  5953 I pbfar   : ice CLOSED

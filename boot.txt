@@ -1,0 +1,4 @@
+before: 1
+restarting adbd as root
+after restart: service 1, recording 2053555 -> 2449149, listening 1
+BOOT OK
