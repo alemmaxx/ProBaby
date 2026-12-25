@@ -145,10 +145,13 @@ class BabyService : Service() {
     private val moved = Runnable { if (inst === this) { Meet.fresh(); meeting() } }
     /* a fresh listener now and then, in case the old one has died without a word */
     private val renewMeet = object : Runnable { override fun run() { if (inst !== this@BabyService) return; if (calls.isEmpty()) meeting(); main.postDelayed(this, 1_800_000) } }
+    /* leaves the time for "last online" on the parent phone: when the line opens, every 30 minutes and when a parent leaves */
+    private var told: Meet? = null; private var hereAt = -100_000L
+    private fun here(m: Meet?) { val now = SystemClock.elapsedRealtime(); if (m == null || now - hereAt < 5_000) return; hereAt = now; m.here() }
     private fun meeting() {
         meet?.stop(); meet = null
         if (inst !== this || !Meet.ready(this)) return
-        meet = Meet(this, prefs.babyKey).also { m -> m.listen({ ok -> if (ok) { online = true; offAt = 0 } else if (online || offAt == 0L) { online = false; offAt = SystemClock.elapsedRealtime() } }) { id, sdp ->
+        meet = Meet(this, prefs.babyKey).also { m -> m.listen({ ok -> if (ok) { if (!online || told !== m) { told = m; here(m) }; online = true; offAt = 0 } else if (online || offAt == 0L) { online = false; offAt = SystemClock.elapsedRealtime() } }) { id, sdp ->
             if (inst !== this || calls.size >= 4) return@listen
             val f = Far(Rtc.baby, { t -> voices(t) }, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
             f.answer(sdp, listOf(vTrack, aTrack)) { a -> Rtc.quality(f.pc, level, true); m.answer(id, a) }
@@ -164,7 +167,7 @@ class BabyService : Service() {
         if (l is Link) c.peer = Peer(Rtc.baby, l, { t -> voices(t) }, { ok -> if (!ok) l.close() }).apply { pc.addTrack(vTrack, listOf("pb")); pc.addTrack(aTrack, listOf("pb")); offer(); main.postDelayed({ tune() }, 1500) }
         onChange?.invoke()
     }
-    private fun left(l: Line) { val c = clients.remove(l) ?: return; if (inst === this) hold.away(clients.keys.none { it is Link }); c.peer?.close(); camera(); main.postDelayed({ recording() }, 700); onChange?.invoke() }
+    private fun left(l: Line) { val c = clients.remove(l) ?: return; if (inst === this && online) here(meet); if (inst === this) hold.away(clients.keys.none { it is Link }); c.peer?.close(); camera(); main.postDelayed({ recording() }, 700); onChange?.invoke() }
     private fun msg(l: Line, j: JSONObject) {
         val c = clients[l] ?: return
         if (c.peer?.take(j) == true) return
@@ -243,7 +246,7 @@ class BabyService : Service() {
             val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("vh", vh).put("vf", vf).put("vw", why).put("rn", recorder.last).put("rx", byHand > 0).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bk", motionTap.back).put("bg", Stay.risk(this@BabyService)).put("gl", if (!prefs.glow) 0 else if (glowing) 1 else 2).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
-        main.postDelayed(this, 350)
+        main.postDelayed(this, if (clients.isEmpty() && calls.isEmpty() && recMode == 0 && !capturing) 1000 else 350)      // nobody here and nothing to record: slower
     } }
 
     /* the camera only runs when somebody is watching */
@@ -289,7 +292,7 @@ class BabyService : Service() {
         filer.shutdown()
         if (!up) { super.onDestroy(); return }
         inst = null; main.removeCallbacksAndMessages(null); Rtc.baby.onPcm = null
-        try { server?.close() } catch (e: Exception) {}; announce?.stop(); meet?.stop(); calls.toList().forEach { it.close() }
+        try { server?.close() } catch (e: Exception) {}; announce?.stop(); if (online) here(meet); meet?.stop(); calls.toList().forEach { it.close() }
         clients.values.toList().forEach { it.link.close(); it.peer?.close() }; clients.clear()
         sound.play(0, 0); if (light) light(false)
         mic?.stop(); recorder.close(); stopCam(); hold.release(); awake.release()

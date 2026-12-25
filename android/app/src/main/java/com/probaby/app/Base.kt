@@ -31,13 +31,16 @@ class Prefs(c: Context) {
     /* parent phone: the baby phone it is paired with */
     var pair: Pair? get() = Pair.parse(p.getString("pair", "") ?: ""); set(v) { p.edit().putString("pair", v?.text() ?: "").apply(); if (v != null) keep(v) }
     /* every baby phone this parent phone has connected to; no need to scan again */
-    class Cam(val pair: Pair, val name: String)
+    class Cam(val pair: Pair, val name: String, val last: Long = 0)
     private fun raw() = try { org.json.JSONArray(p.getString("cams", "[]")) } catch (e: Exception) { org.json.JSONArray() }
     private fun all(): List<org.json.JSONObject> { val a = raw(); return (0 until a.length()).map { a.getJSONObject(it) } }
     private fun save(l: List<org.json.JSONObject>) { p.edit().putString("cams", org.json.JSONArray(l).toString()).apply() }
     private fun idOf(j: org.json.JSONObject) = Pair.parse(j.optString("p"))?.id
     @Synchronized private fun keep(v: Pair) { val l = all(); val o = l.firstOrNull { idOf(it) == v.id }; if (o != null) { if (o.optString("p") != v.text()) { o.put("p", v.text()); save(l) } } else save(l + org.json.JSONObject().put("p", v.text())) }
-    fun cams(): List<Cam> { pair?.let { keep(it) }; return all().mapIndexedNotNull { i, j -> Pair.parse(j.optString("p"))?.let { Cam(it, j.optString("n").ifEmpty { t("Kamera", "Camera") + " ${i + 1}" }) } } }
+    fun cams(): List<Cam> { pair?.let { keep(it) }; return all().mapIndexedNotNull { i, j -> Pair.parse(j.optString("p"))?.let { Cam(it, j.optString("n").ifEmpty { t("Kamera", "Camera") + " ${i + 1}" }, j.optLong("l")) } } }
+    /* when this baby phone was last online */
+    @Synchronized fun last(id: String, at: Long) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; if (at > o.optLong("l")) { o.put("l", at); save(l) } }
+    fun last(id: String): Long = all().firstOrNull { idOf(it) == id }?.optLong("l") ?: 0
     /* the phone's own model name, until the parent types a better one */
     @Synchronized fun name(id: String, n: String, typed: Boolean) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; val x = n.trim().take(24); if (x.isEmpty() || (!typed && o.optBoolean("c")) || (o.optString("n") == x && o.optBoolean("c") == typed)) return; o.put("n", x).put("c", typed); save(l) }
     @Synchronized fun forget(id: String) { save(all().filter { idOf(it) != id }); if (pair?.id == id) pair = null }
@@ -158,10 +161,18 @@ object Net {
 /* Keeps the phone and its WiFi awake while the screen is off */
 class Awake(c: Context) {
     private val w = c.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "probaby:on").apply { setReferenceCounted(false); acquire() }
+    private var held = true
+    /* false lets the phone sleep */
+    fun hold(v: Boolean) { if (held == v) return; held = v; try { if (v) { w.acquire(); f.acquire() } else { w.release(); f.release() } } catch (e: Exception) {} }
     @Suppress("DEPRECATION")
     private val f = (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "probaby:wifi").apply { setReferenceCounted(false); acquire() }
     fun release() { try { w.release() } catch (e: Exception) {}; try { f.release() } catch (e: Exception) {} }
 }
+
+/* "06:10", or with the day when it was not today */
+fun clock(at: Long, now: Long = System.currentTimeMillis()): String { val a = java.util.Calendar.getInstance().apply { timeInMillis = at }; val b = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    val same = a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+    return java.text.SimpleDateFormat(if (same) "HH:mm" else "d/M HH:mm", java.util.Locale.US).format(java.util.Date(at)) }
 
 fun batteryHeat(c: Context) = (c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10
 fun battery(c: Context): kotlin.Pair<Int, Boolean> {

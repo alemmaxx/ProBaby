@@ -115,7 +115,9 @@ class LoopTest {
         assertEquals(2, Prefs(c).cams().size); assertTrue(Prefs(c).cams().any { it.pair.id == real.id && !it.name.startsWith("Kamera") }); val rn = Prefs(c).cams().first { it.pair.id == real.id }.name
         tap("Pilih kamera"); until("list shows both", 20) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") && find(ins.uiAutomation.rootInActiveWindow, "○ Tak online") }; shot("4b-cams")
         tap("Bilik lama"); until("confirm", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Tukar") || pressText(ins.uiAutomation.rootInActiveWindow, "TUKAR") }; until("other camera chosen", 15) { Prefs(c).pair?.id == gone.id && ParentService.inst?.on == false }; Thread.sleep(1500)
-        tap("Pilih kamera"); until("real one seen online from the list", 25) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") }; tap(rn); until("back without a scan", 40) { ParentService.inst?.on == true }
+        val yest = System.currentTimeMillis() - 86_400_000; Prefs(c).last(gone.id, yest); assertTrue("last online of the real one", System.currentTimeMillis() - Prefs(c).last(real.id) < 120_000)
+        assertTrue(clock(yest).contains("/")); assertEquals(5, clock(System.currentTimeMillis()).length); assertEquals(1500L, Tries.pause(1000)); assertEquals(30_000L, Tries.pause(900_000))
+        tap("Pilih kamera"); until("real one seen online from the list", 25) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") && find(ins.uiAutomation.rootInActiveWindow, "○ Tak online · terakhir " + clock(yest)) }; shot("4c-last"); tap(rn); until("back without a scan", 40) { ParentService.inst?.on == true }
         assertTrue(Finder.wifi(c, real)); assertFalse("wrong key is not online", Finder.wifi(c, real.copy(key = Wire.random(16))))
         ui { Prefs(c).forget(gone.id) }; assertEquals(1, Prefs(c).cams().size)
 
@@ -274,6 +276,16 @@ class LoopTest {
         until("all deleted", 15) { BabyService.inst!!.clips.list().isEmpty() && find(ins.uiAutomation.rootInActiveWindow, "Belum ada rakaman") }
         ins.uiAutomation.performGlobalAction(1); Thread.sleep(1500)
         assertTrue("seen online over data", Finder.data(c, real)); assertFalse(Finder.data(c, gone))
+        // the baby phone itself left the time at the meeting place
+        val twin = real.copy(id = "twinCam1"); Prefs(c).pair = twin; Prefs(c).pair = real; assertEquals(0L, Prefs(c).last(twin.id)); assertTrue(Finder.data(c, twin)); assertTrue("time from the baby phone", Prefs(c).last(twin.id) > System.currentTimeMillis() - 3_600_000); Prefs(c).forget(twin.id)
+        // away: last online is shown, this phone may sleep on battery, and it is back at once when the baby phone returns
+        go(ParentActivity::class.java); ui { c.stopService(Intent(c, BabyService::class.java)) }; until("lost", 40) { !ParentService.inst!!.on }; Thread.sleep(2000)
+        until("away with the time", 60) { ParentService.inst!!.trouble == ParentService.Trouble.AWAY }; Thread.sleep(1500); shot("8f-away"); ui { ParentService.inst!!.ok() }
+        ParentService.plugged = true; ParentService.restAfter = 0; Thread.sleep(6500); assertFalse("on the charger it stays awake", ParentService.inst!!.resting)
+        ParentService.plugged = false; until("rests on battery", 40) { ParentService.inst!!.resting }
+        Thread.sleep(75_000)     // the quick tries are over
+        val fb = System.currentTimeMillis(); go(BabyActivity::class.java); until("baby returns", 15) { BabyService.inst != null }; BabyService.inst!!.checkSilence = false
+        until("back by itself", 50) { ParentService.inst!!.on }; android.util.Log.i("pbfar", "returned after ${System.currentTimeMillis() - fb} ms"); until("awake again", 8) { !ParentService.inst!!.resting }; ParentService.plugged = null; ParentService.restAfter = 600_000L; go(ParentActivity::class.java); ui { ParentService.inst!!.ok() }
         // home again: back to WiFi by itself
         ParentService.farOnly = false; until("back on wifi", 60) { ParentService.inst!!.on && !ParentService.inst!!.isFar }; shot("9-wifi")
         // swiped away while working: both go on

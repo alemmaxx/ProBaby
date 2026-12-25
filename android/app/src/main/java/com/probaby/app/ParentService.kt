@@ -22,7 +22,7 @@ import java.net.Socket
 
 /* Runs on the parent's phone: plays the baby's sound and rings when something needs attention */
 class ParentService : Service() {
-    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; private const val CRY_AGAIN_MS = 120_000L }
+    companion object { @Volatile var inst: ParentService? = null; private const val LOST_MS = 12_000L; private const val LOST_DATA_MS = 45_000L; var farOnly = false; var restAfter = 600_000L; var plugged: Boolean? = null; private const val CRY_AGAIN_MS = 120_000L }
     enum class Alarm { CRY, LOST, STOPPED, MIC, BATTERY, MY_BATTERY, TEST }
     enum class Trouble { NONE, OFFLINE, NO_WIFI, OTHER_WIFI, BLOCKED, DATA, PRO, AWAY }
     private val main = Handler(Looper.getMainLooper())
@@ -42,7 +42,7 @@ class ParentService : Service() {
     var song = ""; private set; var soothe = false; private set; var soothing = false; private set; var luma = 128; private set
     private var pcNow: org.webrtc.PeerConnection? = null; private var voice: org.webrtc.AudioTrack? = null; var talking = false; private set
     var recMode = 0; private set; var recGb = 5; private set; var recState = "OFF"; private set; var moving = false; private set; var zone = ""; private set; var babyVersion = 0; private set; private var named: Line? = null
-    @Volatile private var nextFar = 0L; private var farFails = 0
+    private val tries = Tries(); private var watcher: Watcher? = null
     val video = Tap(); private var audio: AudioTrack? = null
     var alarm: Alarm? = null; private set
     private val quietUntil = HashMap<String, Long>(); private var who = ""
@@ -59,6 +59,7 @@ class ParentService : Service() {
         awake = Awake(this); Rtc.init(this); inst = this
         hold = Net.Hold(this) { retry(); main.removeCallbacks(moved); main.postDelayed(moved, 1500) }
         Thread({ loop() }, "pb-parent").apply { isDaemon = true; start() }
+        androidx.core.content.ContextCompat.registerReceiver(this, look, android.content.IntentFilter(LOOK), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         copier = Copier(this, prefs); main.post(tick); if (prefs.together) together(true)
     }
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
@@ -74,16 +75,16 @@ class ParentService : Service() {
             val ip = Net.wifiIp()
             val sock = if (ip == null) null else lan(p)
             if (sock != null) {
-                trouble = Trouble.NONE; retry()
+                trouble = Trouble.NONE; tries.clear(); farTrouble = Trouble.NONE
                 val end = java.util.concurrent.CountDownLatch(1)
                 val l = Link(sock, false, Wire.unb64(p.key), { l, _ -> main.post { opened(l) } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
                 link = l; if (!run) l.close(); l.start(); end.await()
             } else if (run) {
                 val pro = Pro.ok(this)
                 trouble = if (prefs.data && pro) farTrouble else if (prefs.data) Trouble.PRO else if (ip == null) Trouble.NO_WIFI else if (ip.substringBeforeLast('.') == p.ip.substringBeforeLast('.')) Trouble.BLOCKED else Trouble.OTHER_WIFI
-                if (prefs.data && pro && Meet.ready(this) && SystemClock.elapsedRealtime() >= nextFar) { hold.away(true); try { far(p) } finally { hold.away(false) } }
+                if (prefs.data && pro && Meet.ready(this) && tries.due) { hold.away(true); try { far(p) } finally { hold.away(false) } }
             }
-            if (run) SystemClock.sleep(1500)
+            if (run) tries.nap()
         }
     }
     @Volatile private var farTrouble = Trouble.NONE
@@ -103,7 +104,7 @@ class ParentService : Service() {
             if (!run) { end.countDown(); return@post }
             val f = Far(Rtc.parent, { tr -> track(tr) }, { f -> up = true; meet.stop(); trouble = Trouble.NONE; farTrouble = Trouble.NONE; if (!Pro.paid(this)) Pro.startTrial(this); if (link === f) { hello(); live() } }, { f, j -> msg(f, j) }, { f -> ended(f); end.countDown() })
             link = f; pcNow = f.pc; val id = Wire.random(12)
-            android.util.Log.i("pbfar", "parent: try ${farFails + 1}")
+            android.util.Log.i("pbfar", "parent: try ${tries.fails + 1}")
             f.offer { sdp -> android.util.Log.i("pbfar", "parent: note left"); meet.ask(id, sdp, { sent = true; android.util.Log.i("pbfar", "parent: note arrived") }) { a -> if (!reply) android.util.Log.i("pbfar", "parent: reply"); reply = true; f.accept(a) } }
             main.postDelayed({ if (!reply && !up) f.close() }, 25_000)      // nobody answered: do not wait for the full time
         }
@@ -112,8 +113,8 @@ class ParentService : Service() {
             if (Net.wifiIp() != null) lan(p)?.let { s -> try { s.close() } catch (e: Exception) {}; link?.close() }
         }
         main.post { meet.stop() }
-        // three quick tries, then each failure waits longer (15 s up to 5 min): saves battery, data and cost
-        if (up) { farFails = 0; nextFar = 0 } else if (run) { farTrouble = if (reply) Trouble.DATA else if (sent) Trouble.AWAY else Trouble.OFFLINE; trouble = farTrouble; val n = farFails++; nextFar = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(300_000L, 15_000L shl minOf(n - 3, 5)) }
+        // three quick tries, then each failure waits longer (15 s up to 15 min): saves battery, data and cost
+        if (up) tries.clear() else if (run) { farTrouble = if (reply) Trouble.DATA else if (sent) Trouble.AWAY else Trouble.OFFLINE; trouble = farTrouble; tries.failed() }
     }
     private fun dial(ip: String, port: Int): Socket? { val s = Socket(); Net.pin(s); return try { s.connect(InetSocketAddress(ip, port), 3000); s } catch (e: Exception) { try { s.close() } catch (x: Exception) {}; null } }
 
@@ -131,7 +132,23 @@ class ParentService : Service() {
         tell(JSONObject().put("t", "sens").put("v", prefs.sens)); tell(JSONObject().put("t", "video").put("on", watching))
         if (prefs.data) tell(JSONObject().put("t", "data").put("on", true))
     }
-    fun retry() { farFails = 0; nextFar = 0; farTrouble = Trouble.NONE }
+    fun retry() { farTrouble = Trouble.NONE; tries.wake(); sides.forEach { it.retry() } }
+    /* the baby phone is away: listen on one quiet line for its return */
+    private fun line() { val p = prefs.pair; val want = run && !on && tries.fails > 0 && p != null && prefs.data && Meet.ready(this) && Pro.ok(this)
+        if (want && watcher == null) watcher = Watcher(this, prefs, p!!) { android.util.Log.i("pbfar", "parent: baby phone is back"); farTrouble = Trouble.NONE; tries.wake() } else if (!want) { watcher?.stop(); watcher = null } }
+    /* Away for more than 10 minutes and this phone runs on battery: let it sleep, and look every 10 minutes. On the charger it stays awake. */
+    var resting = false; private set; private var upUntil = 0L
+    private val LOOK = "com.probaby.app.LOOK"
+    private val look = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: Intent) { if (!run || !resting) return
+        upUntil = SystemClock.elapsedRealtime() + 40_000; awake.hold(true); tries.once(); sides.forEach { it.once() }; lookLater() } }
+    private fun lookLater() { try { getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 600_000, lookAt()) } catch (e: Exception) { resting = false; awake.hold(true) } }
+    private fun lookAt() = android.app.PendingIntent.getBroadcast(this, 7, Intent(LOOK).setPackage(packageName), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+    private fun rest() {
+        val v = !on && alarm == null && tries.away > restAfter && sides.none { it.on || it.away < restAfter } && !(plugged ?: battery(this).second)
+        if (v && !resting) { resting = true; lookLater(); if (!resting) return }
+        if (!v && resting) { resting = false; getSystemService(android.app.AlarmManager::class.java).cancel(lookAt()) }
+        awake.hold(!resting || SystemClock.elapsedRealtime() < upUntil)
+    }
     /* swiped away: go on only while there is a baby phone to listen to. A lost line still counts until the parent has pressed OK. */
     private var seenLost = false
     override fun onTaskRemoved(i: Intent?) { if (!on && alarm == null && (!wasOn || seenLost)) stopSelf() }
@@ -146,17 +163,17 @@ class ParentService : Service() {
     var box: FloatBox? = null; private set
     fun float(shape: Float, lift: Float): Boolean { unfloat(); box = try { FloatBox(this, shape, lift) } catch (e: Exception) { null }; return box != null }
     fun unfloat() { val b = box ?: return; box = null; b.close(); watching = false }
-    private fun live() { on = true; wasOn = true; told = null; for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, "")); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
+    private fun live() { on = true; wasOn = true; line(); rest(); mark(); told = null; for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, "")); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
         link = null; talking = false; locked = false; speaking = false; Rtc.parent.onPcm = null; pcNow = null; peer?.close(); peer = null; audio = null; level = 0
-        if (on) downSince = SystemClock.elapsedRealtime()
+        if (on) { downSince = SystemClock.elapsedRealtime(); tries.wake(); mark() }
         on = false; status()
     }
     private fun msg(l: Line, j: JSONObject) {
         if (leaving || link !== l || peer?.take(j) == true) return
-        if (j.optString("t") == "bye") { on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
+        if (j.optString("t") == "bye") { mark(); tries.wake(); on = false; wasOn = false; ring(Alarm.STOPPED); status(); return }
         if (j.optString("t") == "log") { log = j.optJSONArray("a"); watch = j.optJSONArray("w"); return }
         if (j.optString("t") in FILE) { onFile?.invoke(j); return }
         if (j.optString("t") != "st") return
@@ -169,12 +186,14 @@ class ParentService : Service() {
         onChange?.invoke()
     }
 
+    private fun mark() { prefs.pair?.let { prefs.last(it.id, System.currentTimeMillis()) } }
     private val moved = Runnable { if (!isFar) Meet.fresh() }
     private var beats = 0
     private val tick = object : Runnable { override fun run() {
         if (!run) return
         if (++beats % 2 == 0) { tell(JSONObject().put("t", "ping")); sides.forEach { it.beat() } }
         if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService) && Net.wifiIp() == null) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
+        if (beats % 2 == 0) line(); if (beats % 5 == 0) rest(); if (on && beats % 60 == 0) mark()
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
         if (speaking && ++keep % 20 == 0) tell(JSONObject().put("t", "talk").put("on", true))   // long talks: the baby phone gives up after 60 s of silence
         onChange?.invoke(); main.postDelayed(this, 1000)
@@ -293,7 +312,7 @@ class ParentService : Service() {
     private fun status() { onChange?.invoke() }
 
     override fun onDestroy() {
-        run = false; copier?.close(); box?.close(); box = null; inst = null; main.removeCallbacksAndMessages(null); ok()
+        if (on) mark(); run = false; watcher?.stop(); watcher = null; tries.once(); try { unregisterReceiver(look) } catch (e: Exception) {}; getSystemService(android.app.AlarmManager::class.java).cancel(lookAt()); copier?.close(); box?.close(); box = null; inst = null; main.removeCallbacksAndMessages(null); ok()
         sides.forEach { it.close(false) }; link?.close(); peer?.close(); hold.release(); awake.release(); Notes.hide(this, Notes.ALERT)
         onChange?.invoke(); super.onDestroy()
     }

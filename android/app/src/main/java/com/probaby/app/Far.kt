@@ -54,7 +54,7 @@ class Meet(c: Context, private val key: String) {
     }
     /* parent: leave a note, wait for the reply. sent = the note has really reached the meeting place */
     fun ask(id: String, sdp: String, sent: () -> Unit = {}, reply: (String) -> Unit) {
-        doc.set(mapOf("o" to box(false, id).seal(sdp), "oi" to id, "at" to FieldValue.serverTimestamp())).addOnSuccessListener { sent() }
+        doc.set(mapOf("o" to box(false, id).seal(sdp), "oi" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()).addOnSuccessListener { sent() }
         var got = false
         follow { s -> if (!got && s.getString("ai") == id) try { val a = box(false, id).open(s.getString("a")!!); got = true; reply(a) } catch (e: Exception) {} }
     }
@@ -69,9 +69,36 @@ class Meet(c: Context, private val key: String) {
         }
     }
     /* parent: is this baby phone reachable over the internet? */
-    fun ping(yes: () -> Unit) { val id = Wire.random(9); reg = doc.addSnapshotListener { s, _ -> if (s?.getString("pa") == id) yes() }; doc.set(mapOf("p" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
+    fun ping(seen: (Long) -> Unit = {}, yes: () -> Unit) { val id = Wire.random(9); reg = doc.addSnapshotListener { s, _ -> s?.getTimestamp("s")?.let { seen(it.toDate().time) }; if (s?.getString("pa") == id) yes() }; doc.set(mapOf("p" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
+    /* baby: "I am here now" */
+    fun here() { doc.set(mapOf("s" to FieldValue.serverTimestamp(), "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
+    /* parent, while the baby phone is away: one quiet line that tells when it was last here, and the moment it comes back. No asking again and again. */
+    fun watch(state: (Boolean) -> Unit, seen: (Long) -> Unit) = follow(state) { s -> s.getTimestamp("s")?.let { seen(it.toDate().time) } }
     fun answer(id: String, sdp: String) { doc.set(mapOf("a" to box(true, id).seal(sdp), "ai" to id, "at" to FieldValue.serverTimestamp()), SetOptions.merge()) }
     fun stop() { stopped = true; reg?.remove(); reg = null }
+}
+
+/* When to try again. Eager at first, then calm: a phone that has been away for long is not called every second. */
+class Tries {
+    @Volatile private var since = SystemClock.elapsedRealtime(); private val bell = java.util.concurrent.Semaphore(0)
+    @Volatile var fails = 0; private set; @Volatile private var next = 0L
+    val away get() = SystemClock.elapsedRealtime() - since
+    val due get() = SystemClock.elapsedRealtime() >= next
+    /* something changed: start eagerly again, now */
+    fun wake() { clear(); bell.release() }
+    fun clear() { fails = 0; next = 0; since = SystemClock.elapsedRealtime() }
+    /* one try now, without becoming eager */
+    fun once() { next = 0; bell.release() }
+    /* 3 quick ones, then 15 s, 30 s ... up to 15 minutes; the quiet line tells at once when the baby phone is back */
+    fun failed() { val n = fails++; next = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(900_000L, 15_000L shl minOf(n - 3, 6)) }
+    fun nap() { bell.drainPermits().let { if (it > 0) return }; bell.tryAcquire(pause(away), java.util.concurrent.TimeUnit.MILLISECONDS) }
+    companion object { fun pause(away: Long) = if (away < 60_000) 1_500L else if (away < 300_000) 5_000L else 30_000L }
+}
+/* the quiet line of one baby phone: keeps "last online" and calls back when it returns */
+class Watcher(private val c: Context, private val prefs: Prefs, private val p: Pair, private val back: () -> Unit) {
+    private var base = -1L; private var lost = false; private val meet = Meet(c, p.key).also { m -> m.watch({ ok -> if (!ok) lost = true else if (lost) { lost = false; if (base >= 0) back() } }) { at -> seen(at) } }
+    private fun seen(at: Long) { prefs.last(p.id, at); val b = base; base = at; if (b in 0 until at) back() }
+    fun stop() = meet.stop()
 }
 
 /* Picture, sound and commands straight between the phones over the internet. Use on the main thread. */

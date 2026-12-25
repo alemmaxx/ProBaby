@@ -6,8 +6,10 @@ service cloud.firestore {
       function note(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
       allow get: if room.matches('^[0-9a-f]{40}$');
       allow create, update: if room.matches('^[0-9a-f]{40}$')
-        && request.resource.data.keys().hasOnly(['o', 'oi', 'a', 'ai', 'p', 'pa', 'at'])
+        && request.resource.data.keys().hasOnly(['o', 'oi', 'a', 'ai', 'p', 'pa', 'at', 's'])
         && request.resource.data.at == request.time
+        // s: when the baby phone was last here; only the server's own clock, or left as it was
+        && (!('s' in request.resource.data) || request.resource.data.s == request.time || (resource != null && 's' in resource.data && request.resource.data.s == resource.data.s))
         && note(request.resource.data, 'o', 30000) && note(request.resource.data, 'a', 30000)
         && note(request.resource.data, 'oi', 40) && note(request.resource.data, 'ai', 40)
         && note(request.resource.data, 'p', 40) && note(request.resource.data, 'pa', 40);

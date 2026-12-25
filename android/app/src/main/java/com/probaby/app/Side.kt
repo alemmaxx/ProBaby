@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 /* One more baby phone, watched next to the main one: its alarms ring here too, its sound stays off */
 class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pair) {
     private val main = Handler(Looper.getMainLooper()); @Volatile private var run = true; @Volatile private var link: Line? = null; private var peer: Peer? = null
-    var on = false; private set; private var wasOn = false; private var downSince = 0L; private var fails = 0; @Volatile private var next = 0L
+    var on = false; private set; private var wasOn = false; private var downSince = 0L; private val tries = Tries(); private var watcher: Watcher? = null
     var level = 0; private set; var bat = -1; private set; var crying = false; private set; val isFar get() = link is Far
     val video = Tap(); val name get() = prefs.cams().firstOrNull { it.pair.id == pair.id }?.name ?: ""
     var watching = false; set(v) { if (field != v) { field = v; tell(JSONObject().put("t", "video").put("on", v)) } }
@@ -30,11 +30,11 @@ class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pai
     private fun loop() { while (run) {
         val sock = if (Net.wifiIp() == null) null else lan()
         if (sock != null) {
-            fails = 0; next = 0; val end = CountDownLatch(1)
+            tries.clear(); val end = CountDownLatch(1)
             val l = Link(sock, false, Wire.unb64(pair.key), { l, _ -> main.post { if (run && !l.closed) { peer?.close(); peer = Peer(Rtc.parent, l, { track(it) }, { ok -> if (ok) live() else l.close() }); hello() } } }, { l, j -> main.post { msg(l, j) } }, { l -> main.post { ended(l) }; end.countDown() })
             link = l; if (!run) l.close(); l.start(); end.await()
-        } else if (run && prefs.data && Pro.ok(s) && Meet.ready(s) && SystemClock.elapsedRealtime() >= next) far()
-        if (run) SystemClock.sleep(2000)
+        } else if (run && prefs.data && Pro.ok(s) && Meet.ready(s) && tries.due) far()
+        if (run) tries.nap()
     } }
     private fun lan(): Socket? { if (ParentService.farOnly) return null
         fun dial(ip: String, port: Int): Socket? { val k = Socket(); Net.pin(k); return try { k.connect(InetSocketAddress(ip, port), 3000); k } catch (e: Exception) { try { k.close() } catch (x: Exception) {}; null } }
@@ -49,15 +49,18 @@ class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pai
             f.offer { sdp -> meet.ask(id, sdp) { a -> reply = true; f.accept(a) } }; main.postDelayed({ if (!reply && !up) f.close() }, 25_000) }
         while (!end.await(10, TimeUnit.SECONDS)) { if (!run) break; if (Net.wifiIp() != null) lan()?.let { try { it.close() } catch (e: Exception) {}; link?.close() } }
         main.post { meet.stop() }
-        if (up) { fails = 0; next = 0 } else { val n = fails++; next = SystemClock.elapsedRealtime() + if (n < 3) 2_000L else minOf(300_000L, 15_000L shl minOf(n - 3, 5)) }
+        if (up) tries.clear() else tries.failed()
     }
     private fun track(tr: org.webrtc.MediaStreamTrack) { if (tr is org.webrtc.VideoTrack) tr.addSink(video); if (tr is org.webrtc.AudioTrack) tr.setEnabled(false) }
     private fun hello() { tell(JSONObject().put("t", "video").put("on", watching)); if (prefs.data) tell(JSONObject().put("t", "data").put("on", true)) }
-    private fun live() { on = true; wasOn = true; s.sideBack(this) }
-    private fun ended(l: Line) { if (link !== l) return; link = null; peer?.close(); peer = null; if (on) downSince = SystemClock.elapsedRealtime(); on = false; level = 0; crying = false }
+    fun retry() = tries.wake(); fun once() = tries.once(); val away get() = if (on) 0L else tries.away
+    private fun line() { val want = run && !on && tries.fails > 0 && prefs.data && Pro.ok(s); if (want && watcher == null) watcher = Watcher(s, prefs, pair) { retry() } else if (!want) { watcher?.stop(); watcher = null } }
+    private var beats = 0
+    private fun live() { on = true; wasOn = true; prefs.last(pair.id, System.currentTimeMillis()); s.sideBack(this) }
+    private fun ended(l: Line) { if (link !== l) return; link = null; peer?.close(); peer = null; if (on) { downSince = SystemClock.elapsedRealtime(); tries.wake(); prefs.last(pair.id, System.currentTimeMillis()) }; on = false; level = 0; crying = false }
     private fun msg(l: Line, j: JSONObject) {
         if (link !== l || peer?.take(j) == true) return
-        if (j.optString("t") == "bye") { on = false; wasOn = false; s.ring(ParentService.Alarm.STOPPED, name); return }
+        if (j.optString("t") == "bye") { prefs.last(pair.id, System.currentTimeMillis()); tries.wake(); on = false; wasOn = false; s.ring(ParentService.Alarm.STOPPED, name); return }
         if (j.optString("t") != "st") return
         level = j.optInt("lv"); bat = j.optInt("bat", -1); crying = j.optBoolean("cry"); prefs.name(pair.id, j.optString("nm"), false)
         if (crying && !prefs.quiet) s.ring(ParentService.Alarm.CRY, name)
@@ -65,8 +68,8 @@ class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pai
         if (bat in 0..20 && !j.optBoolean("ch")) s.ring(ParentService.Alarm.BATTERY, name)
     }
     /* called every 2 seconds */
-    fun beat() { tell(JSONObject().put("t", "ping")); if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (Net.wifiIp() == null) 45_000 else 12_000)) s.ring(ParentService.Alarm.LOST, name) }
-    fun close(bye: Boolean) { run = false; if (bye) tell(JSONObject().put("t", "bye")); val l = link; main.postDelayed({ l?.close(); peer?.close(); peer = null }, if (bye) 300 else 0) }
+    fun beat() { line(); if (on && ++beats % 30 == 0) prefs.last(pair.id, System.currentTimeMillis()); tell(JSONObject().put("t", "ping")); if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (Net.wifiIp() == null) 45_000 else 12_000)) s.ring(ParentService.Alarm.LOST, name) }
+    fun close(bye: Boolean) { if (on) prefs.last(pair.id, System.currentTimeMillis()); run = false; watcher?.stop(); watcher = null; tries.once(); if (bye) tell(JSONObject().put("t", "bye")); val l = link; main.postDelayed({ l?.close(); peer?.close(); peer = null }, if (bye) 300 else 0) }
 }
 
 /* Every baby camera on one screen. Tap one to open it. */

@@ -205,9 +205,9 @@ class ParentActivity : AppCompatActivity() {
         }
         finder = find; find.start(cams.filter { it.pair.id != prefs.pair?.id || ParentService.inst?.on != true }); paintCams(rows)
     }
-    private fun paintCams(rows: Map<String, TextView>) = rows.forEach { (id, v) -> val s = ParentService.inst
+    private fun paintCams(rows: Map<String, TextView>) = rows.forEach { (id, v) -> val s = ParentService.inst; val at = prefs.last(id)
         val o = if (id == prefs.pair?.id && s?.on == true) (if (s.isFar) Finder.On.DATA else Finder.On.WIFI) else finder?.state?.get(id) ?: Finder.On.ASKING
-        v.text = when (o) { Finder.On.WIFI -> "● Online · WiFi"; Finder.On.DATA -> "● Online · Data"; Finder.On.NO -> t("○ Tak online", "○ Offline"); else -> t("Menyemak…", "Checking…") }
+        v.text = when (o) { Finder.On.WIFI -> "● Online · WiFi"; Finder.On.DATA -> "● Online · Data"; Finder.On.NO -> t("○ Tak online", "○ Offline") + if (at > 0) t(" · terakhir ", " · last ") + clock(at) else ""; else -> t("Menyemak…", "Checking…") }
         v.setTextColor(if (o == Finder.On.WIFI || o == Finder.On.DATA) C.MINT else C.SOFT) }
     private fun pick(k: Prefs.Cam) { close(); if (k.pair.id == prefs.pair?.id && ParentService.inst != null) return
         fun go() { prefs.pair = k.pair; video = true; wasFar = false; begin(true); refresh() }
@@ -327,7 +327,7 @@ class ParentActivity : AppCompatActivity() {
                 ParentService.Trouble.OTHER_WIFI -> t("Telefon bayi tiada\nGuna WiFi sama", "Baby phone not found\nUse the same WiFi")
                 ParentService.Trouble.BLOCKED -> t("Buka ProBaby di telefon bayi\nMasih gagal? Cuba WiFi lain", "Open ProBaby on baby phone\nStill failing? Try another WiFi")
                 else -> t("Mencari telefon bayi…", "Looking for the baby phone…")
-            }
+            } + (if (s.trouble == ParentService.Trouble.NONE || s.trouble == ParentService.Trouble.PRO) 0L else prefs.pair?.let { prefs.last(it.id) } ?: 0L).let { if (it > 0) t("\nTerakhir online ", "\nLast online ") + clock(it) else "" }
         }
         bVideo.set(video); bSound.set(prefs.sound)
         val a = s.alarm; if (a != null) close(); alarm.visibility = if (a == null) View.GONE else View.VISIBLE; if (a != null) alarmText.text = s.alarmText(a)

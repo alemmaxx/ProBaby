@@ -15,10 +15,13 @@ class Finder(c: Context, private val changed: () -> Unit) {
     private val app = c.applicationContext; private val main = Handler(Looper.getMainLooper()); @Volatile private var run = true
     val state = HashMap<String, On>()
     fun start(l: List<Prefs.Cam>) { l.forEach { cam -> state[cam.pair.id] = On.ASKING; Thread({
+        var n = 0
         while (run) {
             val r = if (!ParentService.farOnly && wifi(app, cam.pair)) On.WIFI else if (run && Prefs(app).data && Pro.ok(app) && data(app, cam.pair)) On.DATA else On.NO
+            if (r != On.NO) { Prefs(app).last(cam.pair.id, System.currentTimeMillis()); n = 0 } else n++
             main.post { if (run && state[cam.pair.id] != r) { state[cam.pair.id] = r; changed() } }
-            for (i in 1..40) if (run) Thread.sleep(500)
+            for (i in 1..(40 * maxOf(1, minOf(n, 6)))) if (run)      // away: ask less and less
+                Thread.sleep(500)
         } }, "pb-find").apply { isDaemon = true; start() } } }
     fun stop() { run = false }
     companion object {
@@ -37,7 +40,7 @@ class Finder(c: Context, private val changed: () -> Unit) {
         fun data(c: Context, p: Pair): Boolean {
             if (!Meet.ready(c)) return false
             val w = CountDownLatch(1); var ok = false; val h = Handler(Looper.getMainLooper()); var m: Meet? = null
-            h.post { try { m = Meet(c, p.key).also { it.ping { ok = true; w.countDown() } } } catch (e: Exception) { w.countDown() } }
+            h.post { try { m = Meet(c, p.key).also { it.ping({ at -> Prefs(c).last(p.id, at) }) { ok = true; w.countDown() } } } catch (e: Exception) { w.countDown() } }
             w.await(12, TimeUnit.SECONDS); h.post { m?.stop() }; return ok
         }
     }
