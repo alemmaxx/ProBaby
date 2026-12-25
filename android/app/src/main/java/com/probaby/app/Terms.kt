@@ -81,7 +81,7 @@ class TermsActivity : AppCompatActivity() {
     private var read = false; private var ticked = false
     override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; read = Terms.ok(this); draw() }
     private fun draw() {
-        val p = Prefs(this); val done = Terms.ok(this); val r = col().apply { setPadding(dp(20), dp(16), dp(20), dp(16)); background = Sky(context) }
+        val p = Prefs(this); val done = Terms.ok(this); val r = col().apply { setPadding(dp(20), dp(16), dp(20), dp(16)); background = Sky(context, false) }
         window.statusBarColor = Sky.TOP
         val lang = txt(if (p.en) "BM  |  [EN]" else "[BM]  |  EN", 14, C.CREAM, true).apply { setPadding(dp(14), dp(12), dp(6), dp(12)); setOnClickListener { p.en = !p.en; draw() } }
         r.addView(row().apply { addView(backArrow { finish() }); addView(txt(t("Terma & Privasi", "Terms & Privacy"), 20, C.CREAM, true), lp(0, WRAP, 1f)); addView(lang) }, lp(FILL, WRAP))
