@@ -114,18 +114,31 @@ exports.pb_callback = onRequest(OPT, async (req, res) => {
   catch (e) { console.error(e); res.status(500).send('ERR'); }
 });
 
-// Sales page of the owner. The login project is shared with other apps where anyone can register an address,
-// so only a real Google sign-in with this verified address counts.
+// Sales page of the owner. The login project is shared with other apps where anyone can register an address with a password,
+// so the address on the account proves nothing by itself: the address that Google gives for the Google account signed in with decides.
 const OWNER = 'kukusanlegacy@gmail.com';
 // Gmail ignores dots and capitals: the same mailbox can be spelled several ways
 const gmail = (e) => { const [a, d] = String(e || '').toLowerCase().split('@'); return d === 'gmail.com' ? a.replace(/\./g, '') + '@gmail.com' : `${a}@${d}`; };
-const isOwner = (t) => gmail(t?.email) === OWNER && t.email_verified === true && t.firebase?.sign_in_provider === 'google.com';
+const WEB_KEY = 'AIzaSyDIncQ3Nt6v6_WbMCs42t81DZVg6f35Hwc'; // public web key of the project, also in its web pages
+async function googleMail(t, idToken) {
+  if (t.firebase?.sign_in_provider !== 'google.com') return null;
+  let list;
+  try { list = (await getAuth().getUser(t.uid)).providerData; }
+  catch (e) {
+    console.warn('getUser:', e.code || e.message);
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${WEB_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
+    list = (await r.json()).users?.[0]?.providerUserInfo;
+  }
+  const g = (list || []).filter((p) => p.providerId === 'google.com');
+  return g.length === 1 ? gmail(g[0].email) : null;
+}
 exports.pb_owner = onRequest({ ...OPT, cors: ['https://procentralizeapp.web.app'] }, async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     if (req.method !== 'POST') return out(res, 405, { error: 'method' });
-    let who = null; try { who = await getAuth().verifyIdToken(String(req.get('authorization') || '').replace(/^Bearer /, '')); } catch (e) { console.warn('owner login not verified:', e.code || e.message); return out(res, 401, { error: 'login' }); }
-    if (!isOwner(who)) { console.warn('not the owner:', who.firebase?.sign_in_provider, 'email', !!who.email, 'verified', who.email_verified); return out(res, 403, { error: 'owner' }); }
+    const token = String(req.get('authorization') || '').replace(/^Bearer /, '');
+    let who = null; try { who = await getAuth().verifyIdToken(token); } catch (e) { console.warn('owner login not verified:', e.code || e.message); return out(res, 401, { error: 'login' }); }
+    if ((await googleMail(who, token)) !== OWNER) { console.warn('not the owner:', who.firebase?.sign_in_provider, 'email', !!who.email, 'verified', who.email_verified); return out(res, 403, { error: 'owner' }); }
     // bills still open (they live 3 days): ask once more whether they were paid
     const since = new Date(Date.now() - 4 * 86400e3);
     const recent = await db.collection('orders').where('createdAt', '>=', since).orderBy('createdAt', 'desc').limit(50).get();
