@@ -13,7 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 /* Terms and privacy. Read once, before anything on the first page works; asked again only when VERSION goes up (a change that matters). */
 object Terms {
-    const val VERSION = 1; const val DATE = "25.12.2026"
+    const val VERSION = 1; const val DATE = "25.12.2026"; const val MAIL = "alemmaxx1989@gmail.com"
     fun ok(c: Context) = Prefs(c).terms >= VERSION
     class Item(val ms: String, val en: String, val msText: String, val enText: String)
     val use = listOf(
@@ -61,8 +61,8 @@ object Terms {
             "Kalau beli Pro: email, Kod Pro, nombor rujukan bayaran dan ID rawak telefon. Untuk guna di luar rumah: nota sambungan yang dikunci. Untuk elak penyalahgunaan: kiraan guna dengan alamat internet yang disamarkan.",
             "If you buy Pro: email, Pro code, payment reference and a random phone ID. For use away from home: a locked connection note. To stop misuse: a usage count with a masked internet address."),
         Item("Kenapa dan siapa", "Why and who",
-            "Data diguna untuk bayaran, sambungan, bantuan dan keselamatan app sahaja. Dikongsi hanya dengan penyedia bayaran (ToyyibPay), penyedia server dan sambungan, atau bila undang-undang perlukan. Kami tidak menjual data. Server mungkin di luar Malaysia.",
-            "Data is used only for payment, connection, support and app security. It is shared only with the payment provider (ToyyibPay), server and connection providers, or when the law requires. We do not sell data. Servers may be outside Malaysia."),
+            "Data diguna untuk bayaran, sambungan, bantuan dan keselamatan app sahaja. Dikongsi hanya dengan penyedia bayaran, penyedia server dan sambungan, atau bila undang-undang perlukan. Kami tidak menjual data. Server mungkin di luar Malaysia.",
+            "Data is used only for payment, connection, support and app security. It is shared only with the payment provider, server and connection providers, or when the law requires. We do not sell data. Servers may be outside Malaysia."),
         Item("Kebenaran telefon", "Phone permissions",
             "Kamera dan mikrofon diguna untuk memantau bayi dan bercakap. Kalau tidak diberi, bahagian itu tidak berfungsi.",
             "The camera and microphone are used to watch the baby and to talk. Without them, those parts do not work."),
@@ -70,8 +70,8 @@ object Terms {
             "Anda boleh minta untuk melihat, membetulkan atau memadam data anda, atau menarik balik izin. Email diperlukan hanya untuk membeli Pro.",
             "You can ask to see, correct or delete your data, or withdraw consent. An email is needed only to buy Pro."),
         Item("Hubungi kami", "Contact us",
-            "Guna maklumat penjual pada bil atau resit ToyyibPay anda.",
-            "Use the seller details on your ToyyibPay bill or receipt."))
+            "Support Team ProBaby\n$MAIL",
+            "ProBaby Support Team\n$MAIL"))
 }
 
 /* On the first page: do it now, or after the terms are agreed */
@@ -87,7 +87,7 @@ class TermsActivity : AppCompatActivity() {
         r.addView(row().apply { addView(backArrow { finish() }); addView(txt(t("Terma & Privasi", "Terms & Privacy"), 20, C.CREAM, true), lp(0, WRAP, 1f)); addView(lang) }, lp(FILL, WRAP))
         val list = col().apply { setPadding(dp(16), dp(4), dp(16), dp(16)) }
         fun part(title: String, items: List<Terms.Item>, from: Int) { list.addView(txt(title, 18, C.LAMP, true), lp(FILL, WRAP, t = dp(14)))
-            items.forEachIndexed { i, x -> list.addView(txt("${from + i}. " + t(x.ms, x.en), 15, C.CREAM, true), lp(FILL, WRAP, t = dp(12))); list.addView(txt(t(x.msText, x.enText), 14, C.SOFT), lp(FILL, WRAP, t = dp(2))) } }
+            items.forEachIndexed { i, x -> list.addView(txt("${from + i}. " + t(x.ms, x.en), 15, C.CREAM, true), lp(FILL, WRAP, t = dp(12))); list.addView(txt(t(x.msText, x.enText), 14, C.SOFT).apply { if (Terms.MAIL in text) { setLinkTextColor(C.LAMP); android.text.util.Linkify.addLinks(this, android.text.util.Linkify.EMAIL_ADDRESSES) } }, lp(FILL, WRAP, t = dp(2))) } }
         part(t("Terma guna", "Terms of use"), Terms.use, 1); part(t("Privasi", "Privacy"), Terms.privacy, Terms.use.size + 1)
         list.addView(txt(t("Tarikh: ", "Date: ") + Terms.DATE, 12, C.SOFT), lp(FILL, WRAP, t = dp(14)))
         val sv = ScrollView(this).apply { background = box(C.CARD, 18); clipToOutline = true; contentDescription = "terms"; addView(list) }
