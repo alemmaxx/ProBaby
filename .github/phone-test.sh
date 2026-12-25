@@ -55,4 +55,17 @@ waits() {
 (swipe; idle; waits) 2>&1 | tee shots/swipe.txt
 bash .github/owner-test.sh 2>&1 | tee shots/owner.txt
 adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > shots/log.txt; adb logcat -d -s pbfar:I pb:I | tail -200 > shots/far.txt
-grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt
+# empty battery: the phone restarts and the baby phone goes back to work by itself, nobody touches it
+boots() {
+  D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r'); adb shell am force-stop $P; adb shell appops set $P SYSTEM_ALERT_WINDOW allow
+  adb shell "rm -f $D/files/clips/*; echo '<map><boolean name=\"paired\" value=\"true\" /><int name=\"rec\" value=\"3\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
+  adb shell am start -W -n $P/.BabyActivity >/dev/null; sleep 10; echo "before: $(adb shell cat $D/shared_prefs/pb.xml | grep -c 'babyOn. value=.true')"
+  adb shell sync; adb reboot; sleep 15; timeout 200 adb wait-for-device; for i in $(seq 1 80); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+  sleep 60; adb root; sleep 3; timeout 60 adb wait-for-device; adb exec-out screencap -p > shots/boot.png
+  S1=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S2=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r')
+  R=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); echo "after restart: service $R, recording $S1 -> $S2, listening $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
+  adb logcat -d | grep -E "AndroidRuntime|probaby" | tail -60 > shots/bootlog.txt
+  [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && echo "BOOT OK"
+}
+boots 2>&1 | tee shots/boot.txt
+grep -q "^BOOT OK" shots/boot.txt && grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt

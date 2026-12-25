@@ -69,6 +69,10 @@ class Prefs(c: Context) {
     var glow get() = p.getBoolean("glow", false); set(v) { p.edit().putBoolean("glow", v).apply() }
     var glowBack: String get() = p.getString("glowback", "") ?: ""; set(v) { p.edit().putString("glowback", v).apply() }
     /* baby phone: a parent phone has connected with this QR before */
+    /* baby phone: switched on and not stopped. After a restart of the phone it goes on by itself */
+    var babyOn get() = p.getBoolean("babyOn", false); set(v) { p.edit().putBoolean("babyOn", v).commit() }
+    /* baby phone: the maker's own autostart page has been opened */
+    var autoSeen get() = p.getBoolean("autoSeen", false); set(v) { p.edit().putBoolean("autoSeen", v).apply() }
     var paired get() = p.getBoolean("paired", false); set(v) { p.edit().putBoolean("paired", v).apply() }
     /* which terms were agreed to, and when */
     var terms get() = p.getInt("terms", 0); set(v) { p.edit().putInt("terms", v).apply() }

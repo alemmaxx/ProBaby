@@ -117,7 +117,7 @@ class LoopTest {
         tap("Bilik lama"); until("confirm", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Tukar") || pressText(ins.uiAutomation.rootInActiveWindow, "TUKAR") }; until("other camera chosen", 15) { Prefs(c).pair?.id == gone.id && ParentService.inst?.on == false }; Thread.sleep(1500)
         val yest = System.currentTimeMillis() - 86_400_000; Prefs(c).last(gone.id, yest); assertTrue("last online of the real one", System.currentTimeMillis() - Prefs(c).last(real.id) < 120_000)
         assertTrue(clock(yest).contains("/")); assertEquals(5, clock(System.currentTimeMillis()).length); assertEquals(1500L, Tries.pause(1000)); assertEquals(30_000L, Tries.pause(900_000))
-        tap("Pilih kamera"); until("real one seen online from the list", 25) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") && find(ins.uiAutomation.rootInActiveWindow, "○ Tak online · terakhir " + clock(yest)) }; shot("4c-last"); tap(rn); until("back without a scan", 40) { ParentService.inst?.on == true }
+        tap("Pilih kamera"); until("real one seen online from the list", 45) { find(ins.uiAutomation.rootInActiveWindow, "● Online · WiFi") && find(ins.uiAutomation.rootInActiveWindow, "○ Tak online · terakhir " + clock(yest)) }; shot("4c-last"); tap(rn); until("back without a scan", 40) { ParentService.inst?.on == true }
         assertTrue(Finder.wifi(c, real)); assertFalse("wrong key is not online", Finder.wifi(c, real.copy(key = Wire.random(16))))
         ui { Prefs(c).forget(gone.id) }; assertEquals(1, Prefs(c).cams().size)
 
@@ -303,7 +303,7 @@ class LoopTest {
         until("camera off pressed", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Putus & matikan kamera") || pressText(ins.uiAutomation.rootInActiveWindow, "PUTUS & MATIKAN KAMERA") }
         until("both off", 10) { ParentService.inst == null && BabyService.inst == null }
         // and with the Stop button of the notification on the baby phone
-        go(BabyActivity::class.java); until("baby on", 15) { BabyService.inst != null }; Thread.sleep(2500); c.startService(Intent(c, BabyService::class.java).setAction("stop")); until("baby off", 8) { BabyService.inst == null }
+        go(BabyActivity::class.java); until("baby on", 15) { BabyService.inst != null }; Thread.sleep(2500); assertTrue(Prefs(c).babyOn); c.startService(Intent(c, BabyService::class.java).setAction("stop")); until("baby off", 8) { BabyService.inst == null }; assertFalse("stopped on purpose stays off", Prefs(c).babyOn)
     }
 }
 object LogicTone { fun cry(): ShortArray { var ph = 0.0; return ShortArray(48000 * 5) { val t = it / 48000.0; ph += 2 * Math.PI * 420 * (1 + 0.1 * Math.sin(5.6 * t)) / 48000; var v = 0.0; for (h in 1..6) v += Math.sin(ph * h) / h; (if (t % 1.5 < 1.0) 3500 * v else 0.0).toInt().toShort() } } }

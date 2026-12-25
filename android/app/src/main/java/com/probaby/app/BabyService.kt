@@ -85,7 +85,7 @@ class BabyService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(Notes.ON, n)
         } catch (e: Exception) { again(); return }
-        up = true
+        up = true; prefs.babyOn = true
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
@@ -104,13 +104,13 @@ class BabyService : Service() {
     private var up = false
     /* Android may close us to free memory and start us again without the camera and microphone.
        It must never look as if it works while it cannot hear: ask for one tap instead (the parent phone rings meanwhile). */
-    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (i?.action == "stop") { if (up) halt() else stopSelf(); return START_NOT_STICKY }; if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (i?.action == "stop") { if (up) halt() else { Prefs(this).babyOn = false; stopSelf() }; return START_NOT_STICKY }; if (up && i == null && Build.VERSION.SDK_INT >= 30) again(); return START_STICKY }
     /* "back" or swiped away: once a parent phone has been paired, waiting for it is the work. Only "Stop" ends it. */
     val busy get() = clients.isNotEmpty() || prefs.paired || prefs.rec > 0
     override fun onTaskRemoved(i: Intent?) { if (up && !busy) stopSelf() }
     /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
-    fun halt(asked: Line? = null) { if (prefs.glow) glow(false); clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
-    private fun again() { Notes.show(this, Notes.AGAIN, Notes.again(this)); stopSelf() }
+    fun halt(asked: Line? = null) { prefs.babyOn = false; if (prefs.glow) glow(false); clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
+    private fun again() { Boot.resume(this); stopSelf() }
 
     /* listen for parent phones; start again when the WiFi changes */
     private fun serve() {

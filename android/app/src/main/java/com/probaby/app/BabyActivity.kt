@@ -28,7 +28,7 @@ class BabyActivity : AppCompatActivity() {
     private var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var hint: TextView; private lateinit var qr: ImageView; private lateinit var dark: LinearLayout; private lateinit var qrBtn: IconBtn
     private lateinit var lamp: LinearLayout; private var glow = false
-    private lateinit var qrBox: LinearLayout; private lateinit var mute: TextView; private lateinit var warn: TextView
+    private lateinit var qrBox: LinearLayout; private lateinit var mute: TextView; private lateinit var warn: TextView; private lateinit var auton: TextView
     private var showQr = true; private var dim = false; private var shown: String? = null; private var had = 0; private var built = false; private var front = false
     private val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (granted()) begin() else denied() }
@@ -37,9 +37,15 @@ class BabyActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Lang.en = Prefs(this).en
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (granted()) begin() else ask.launch(need)     // no notifications on the baby phone, so that permission is never asked
+        boots(intent); if (granted()) begin() else ask.launch(need)     // no notifications on the baby phone, so that permission is never asked
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (dim) wake() else leave() } })
     }
+    /* opened by the phone itself after a restart: works from the lock screen, then lets the screen go off */
+    private var boot = false
+    private fun boots(i: Intent) { if (!i.getBooleanExtra("boot", false)) return
+        i.removeExtra("boot"); boot = true; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        main.postDelayed({ if (boot) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }, 20_000) }
+    override fun onUserInteraction() { super.onUserInteraction(); if (boot) { boot = false; if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
     private fun denied() = setContentView(col().apply {
         gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), 0)
         addView(txt(t("Benarkan kamera & mik", "Allow camera & mic"), 20, C.CREAM, true).apply { gravity = Gravity.CENTER })
@@ -57,6 +63,7 @@ class BabyActivity : AppCompatActivity() {
         status = txt("", 19, C.CREAM, true); r.addView(row().apply { addView(backArrow { leave() }); addView(status, lp(0, WRAP, 1f)) })
         hint = txt("", 14, C.SOFT); r.addView(hint, lp(FILL, WRAP, t = dp(2)))
         warn = txt(t("App boleh terhenti · Baiki", "App may stop · Fix") + " ›", 15, C.ROSE, true).apply { setPadding(0, dp(8), 0, dp(8)); visibility = View.GONE; setOnClickListener { Stay.fix(this@BabyActivity) } }; r.addView(warn, lp(WRAP, WRAP))
+        auton = txt(t("Auto hidup semula · Benarkan", "Auto restart · Allow") + " ›", 14, C.LAMP, true).apply { setPadding(0, dp(8), 0, dp(8)); visibility = View.GONE; setOnClickListener { Boot.fix(this@BabyActivity) } }; r.addView(auton, lp(WRAP, WRAP))
         mute = txt(t("Buang notification", "Remove notification") + " ›", 14, C.LAMP, true).apply { setPadding(0, dp(8), 0, dp(8)); visibility = View.GONE; setOnClickListener { android.widget.Toast.makeText(context, t("Tutup suis ini", "Switch this off"), android.widget.Toast.LENGTH_LONG).show(); try { startActivity(Notes.hidePage(context)) } catch (e: Exception) {} } }; r.addView(mute, lp(WRAP, WRAP))
         val stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }
         r.addView(stage, lp(FILL, 0, 1f, t = dp(12), b = dp(12)))
@@ -83,7 +90,7 @@ class BabyActivity : AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { refresh(); main.postDelayed(this, 1000) } }
     private fun refresh() {
-        warn.visibility = if (Stay.risk(this)) View.VISIBLE else View.GONE; mute.visibility = if (Notes.shows(this) && !Stay.risk(this)) View.VISIBLE else View.GONE
+        warn.visibility = if (Stay.risk(this)) View.VISIBLE else View.GONE; auton.visibility = if (!Stay.risk(this) && Prefs(this).paired && Boot.missing(this)) View.VISIBLE else View.GONE; mute.visibility = if (Notes.shows(this) && !Stay.risk(this) && auton.visibility == View.GONE) View.VISIBLE else View.GONE
         val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); if (ran && visible && ++gone > 2) off(); return }
         ran = true; gone = 0; glow(s)
         s.preview.to = view; (visible && !dim && !glow).let { if (s.wantPreview != it) s.wantPreview = it }
@@ -106,7 +113,7 @@ class BabyActivity : AppCompatActivity() {
     private fun bright(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
     /* night light, only when it was switched on */
     private fun glow(s: BabyService) { val want = Prefs(this).glow
-        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(want)
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(want || boot)
         if (want != glow) { glow = want; lamp.visibility = if (want) View.VISIBLE else View.GONE
             if (want) { view?.visibility = View.INVISIBLE; bright(0.5f) } else if (dim) bright(0.01f) else { view?.visibility = View.VISIBLE; bright(-1f); main.removeCallbacks(auto); main.postDelayed(auto, 60_000) } }
         val lit = glow && visible; if (s.glowing != lit) s.glows(lit) }
@@ -120,7 +127,7 @@ class BabyActivity : AppCompatActivity() {
     private fun off() { BabyService.inst?.halt(); main.removeCallbacks(poll); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("home", true)); finish() }
     /* switched off from the parent phone or the notification: back to the first page */
     private var ran = false; private var gone = 0
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); gone = 0; if (built && BabyService.inst == null && granted()) { ran = false; ContextCompat.startForegroundService(this, Intent(this, BabyService::class.java)) } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); boots(i); gone = 0; if (built && BabyService.inst == null && granted()) { ran = false; ContextCompat.startForegroundService(this, Intent(this, BabyService::class.java)) } }
     private fun stop() { ask(t("Henti kamera?", "Stop camera?"), t("Henti", "Stop")) { off() } }
     override fun onStart() { super.onStart(); visible = true; if (built) refresh() else if (granted()) begin() }
     override fun onStop() { super.onStop(); visible = false; BabyService.inst?.let { it.wantPreview = false; if (it.glowing) it.glows(false) } }

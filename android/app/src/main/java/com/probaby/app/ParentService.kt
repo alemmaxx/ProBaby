@@ -71,7 +71,7 @@ class ParentService : Service() {
     /* keeps trying for as long as the parent wants to listen */
     private fun loop() {
         while (run) {
-            val p = prefs.pair ?: break
+            val p = prefs.pair ?: break; cur = p.id
             val ip = Net.wifiIp()
             val sock = if (ip == null) null else lan(p)
             if (sock != null) {
@@ -186,7 +186,8 @@ class ParentService : Service() {
         onChange?.invoke()
     }
 
-    private fun mark() { prefs.pair?.let { prefs.last(it.id, System.currentTimeMillis()) } }
+    @Volatile private var cur = ""       // the saved choice may already be another camera
+    private fun mark() = prefs.last(cur, System.currentTimeMillis())
     private val moved = Runnable { if (!isFar) Meet.fresh() }
     private var beats = 0
     private val tick = object : Runnable { override fun run() {
