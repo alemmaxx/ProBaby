@@ -69,11 +69,11 @@ class LoopTest {
         // the back arrow keeps listening
         tap("Kembali"); Thread.sleep(1500); assertTrue(find(ins.uiAutomation.rootInActiveWindow, "Telefon ini untuk?")); assertTrue(ParentService.inst!!.on); shot("3c-home")
         // page closed: few messages and hardly any sound packets while the room is silent; crying is still told at once
-        fun heard(): Long { val pc = ParentService::class.java.getDeclaredField("pcNow").apply { isAccessible = true }.get(ParentService.inst) as org.webrtc.PeerConnection; val l = java.util.concurrent.CountDownLatch(1); var n = -1L
+        fun packets(): Long { val pc = ParentService::class.java.getDeclaredField("pcNow").apply { isAccessible = true }.get(ParentService.inst) as org.webrtc.PeerConnection; val l = java.util.concurrent.CountDownLatch(1); var n = -1L
             pc.getStats { r -> n = r.statsMap.values.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members?.get("packetsReceived")?.toString()?.toLong() ?: -1L; l.countDown() }; l.await(5, java.util.concurrent.TimeUnit.SECONDS); return n }
-        Thread.sleep(16_000); val s0 = BabyService.inst!!.said; val h0 = heard(); Thread.sleep(10_000); val s1 = BabyService.inst!!.said - s0; val h1 = heard() - h0; android.util.Log.i("pbfar", "closed page: $s1 messages, $h1 sound packets in 10 s")
-        assertTrue("messages $s1", s1 in 3..8); assertTrue("sound $h1", h0 > 0 && h1 < 350)
-        ui { ParentService.inst!!.quiet(true); weep(LogicTone.cry()) }; until("cry", 20) { BabyService.inst!!.cry.isCrying() || run { ui { weep(LogicTone.cry()) }; BabyService.inst!!.cry.isCrying() } }; val s2 = BabyService.inst!!.said; Thread.sleep(2500); assertTrue("fast while crying", BabyService.inst!!.said - s2 >= 4)
+        Thread.sleep(16_000); val w0 = BabyService.inst!!.said; val q0 = packets(); Thread.sleep(10_000); val w1 = BabyService.inst!!.said - w0; val q1 = packets() - q0; android.util.Log.i("pbfar", "closed page: $w1 messages, $q1 sound packets in 10 s")
+        assertTrue("messages $w1", w1 in 3..8); assertTrue("sound $q1", q0 > 0 && q1 < 350)
+        ui { ParentService.inst!!.quiet(true); weep(LogicTone.cry()) }; until("cry", 20) { BabyService.inst!!.cry.isCrying() || run { ui { weep(LogicTone.cry()) }; BabyService.inst!!.cry.isCrying() } }; val w2 = BabyService.inst!!.said; Thread.sleep(2500); assertTrue("fast while crying", BabyService.inst!!.said - w2 >= 4)
         until("calm", 40) { !BabyService.inst!!.cry.isCrying() }; ui { ParentService.inst!!.quiet(false) }; assertNull(ParentService.inst!!.alarm)
         // home WiFi is back: changes over by itself, and the saved address is learned
         sh("svc wifi enable"); until("over to WiFi", 90) { ParentService.inst!!.let { it.on && !it.isFar } }; assertFalse(Prefs(c).pair!!.ip == Net.NONE)
