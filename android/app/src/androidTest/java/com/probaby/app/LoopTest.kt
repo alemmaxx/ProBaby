@@ -81,7 +81,9 @@ class LoopTest {
         val gone0 = SystemClock.elapsedRealtime(); sh("svc wifi disable"); until("left home, back over data", 90) { ParentService.inst!!.let { it.on && it.isFar } }; android.util.Log.i("pbfar", "left home: back after ${(SystemClock.elapsedRealtime() - gone0) / 1000} s")
         sh("svc wifi enable"); until("home again", 90) { ParentService.inst!!.let { it.on && !it.isFar } }
         // a new QR locks the old phone out
-        val oldKey = Prefs(c).pair!!; ui { BabyService.inst!!.renew() }; Thread.sleep(6000); assertFalse(ParentService.inst!!.on); assertFalse(Finder.wifi(c, oldKey)); assertFalse(BabyService.inst!!.qr().contains(oldKey.key))
+        val oldKey = Prefs(c).pair!!
+        val fr = java.util.concurrent.CountDownLatch(1); val fe = java.util.concurrent.CountDownLatch(1); Link(java.net.Socket(oldKey.ip, oldKey.port), false, Wire.unb64(oldKey.key), { _, _ -> fr.countDown() }, { _, _ -> }, { fe.countDown() }, "file").start(); assertTrue("recordings line", fr.await(8, java.util.concurrent.TimeUnit.SECONDS))
+        ui { BabyService.inst!!.renew() }; assertTrue("recordings line closed too", fe.await(3, java.util.concurrent.TimeUnit.SECONDS)); Thread.sleep(6000); assertFalse(ParentService.inst!!.on); assertFalse(Finder.wifi(c, oldKey)); assertFalse(BabyService.inst!!.qr().contains(oldKey.key))
         ui { ParentService.inst!!.ok(); c.stopService(Intent(c, ParentService::class.java)) }; ui { Prefs(c).forget(oldKey.id) }; Thread.sleep(1500); go(BabyActivity::class.java); Thread.sleep(1500)
         Prefs(c).pair = Pair.parse(BabyService.inst!!.qr())!!
         c.startActivity(Intent(c, ParentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))

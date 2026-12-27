@@ -75,7 +75,7 @@ class BabyService : Service() {
     /* always a QR: with WiFi it holds the address at home, without it the phones meet over the internet */
     fun qr(): String { val ip = if (port == 0) null else Net.wifiIp(); return Pair(prefs.babyId, prefs.babyKey, ip ?: Net.NONE, if (ip == null) PORT else port).text() }
     /* a new QR: every phone that had the old one is locked out */
-    fun renew() { prefs.newBaby(); clients.keys.toList().forEach { it.close() }; try { server?.close() } catch (e: Exception) {}; server = null; servedIp = null; prefs.paired = false; serve(); meeting(); onChange?.invoke() }
+    fun renew() { prefs.newBaby(); clients.keys.toList().forEach { it.close() }; calls.toList().forEach { it.close() }; synchronized(lines) { lines.toList() }.forEach { it.close() }; try { server?.close() } catch (e: Exception) {}; server = null; servedIp = null; prefs.paired = false; serve(); meeting(); onChange?.invoke() }
 
     override fun onBind(i: Intent?): IBinder? = null
     override fun onCreate() {
@@ -125,15 +125,17 @@ class BabyService : Service() {
         } catch (e: Exception) { try { use(ServerSocket(0)) } catch (e2: Exception) { servedIp = null } }
         onChange?.invoke()
     }
+    /* every open line, also one that is still connecting or only fetches recordings */
+    private val lines = java.util.Collections.synchronizedSet(HashSet<Link>())
     private fun use(s: ServerSocket) {
         server = s; port = s.localPort; announce = Net.Announce(this, prefs.babyId, port)
         val files = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Link, Boolean>())
-        val key = Wire.unb64(prefs.babyKey); val open = java.util.concurrent.atomic.AtomicInteger()
+        val k = prefs.babyKey; val key = Wire.unb64(k); val open = java.util.concurrent.atomic.AtomicInteger()
         Thread({
             while (!s.isClosed) try {
                 val c = s.accept()
                 if (open.incrementAndGet() > 8) { open.decrementAndGet(); c.close(); continue }
-                Link(c, true, key, { l, hi -> if (hi.optString("r") != "file") main.post { joined(l) } else files.add(l) }, { l, j -> if (l in files) (songs.answer(j) ?: clips.answer(j))?.let { l.send(it) } else main.post { msg(l, j) } }, { l -> files.remove(l); open.decrementAndGet(); main.post { left(l) } }).start()
+                Link(c, true, key, { l, hi -> if (k != prefs.babyKey) l.close() else if (hi.optString("r") != "file") main.post { if (k == prefs.babyKey) joined(l) else l.close() } else files.add(l) }, { l, j -> if (l in files) (songs.answer(j) ?: clips.answer(j))?.let { l.send(it) } else main.post { msg(l, j) } }, { l -> lines.remove(l); files.remove(l); open.decrementAndGet(); main.post { left(l) } }).also { lines.add(it) }.start()
             } catch (e: Exception) { SystemClock.sleep(100) }
         }, "pb-serve").apply { isDaemon = true; start() }
     }
@@ -151,9 +153,9 @@ class BabyService : Service() {
     private fun meeting() {
         meet?.stop(); meet = null
         if (inst !== this || !Meet.ready(this)) return
-        meet = Meet(this, prefs.babyKey).also { m -> m.listen({ ok -> if (ok) { if (!online || told !== m) { told = m; here(m) }; online = true; offAt = 0 } else if (online || offAt == 0L) { online = false; offAt = SystemClock.elapsedRealtime() } }) { id, sdp ->
-            if (inst !== this || calls.size >= 4) return@listen
-            val f = Far(Rtc.baby, { t -> voices(t) }, { f -> joined(f) }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
+        val k = prefs.babyKey; meet = Meet(this, k).also { m -> m.listen({ ok -> if (ok) { if (!online || told !== m) { told = m; here(m) }; online = true; offAt = 0 } else if (online || offAt == 0L) { online = false; offAt = SystemClock.elapsedRealtime() } }) { id, sdp ->
+            if (inst !== this || calls.size >= 4 || k != prefs.babyKey) return@listen
+            val f = Far(Rtc.baby, { t -> voices(t) }, { f -> if (k == prefs.babyKey) joined(f) else f.close() }, { f, j -> msg(f, j) }, { f -> calls.remove(f); left(f); recording() }); calls.add(f); recording()
             f.answer(sdp, listOf(vTrack, aTrack)) { a -> Rtc.quality(f.pc, level, true); m.answer(id, a) }
         } }
     }
