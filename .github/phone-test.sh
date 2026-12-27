@@ -63,6 +63,7 @@ boots() {
   adb shell am start -W -n $P/.BabyActivity >/dev/null; sleep 10; echo "before: $(adb shell cat $D/shared_prefs/pb.xml | grep -c 'babyOn. value=.true')"
   adb shell settings put system screen_off_timeout 15000; adb shell settings put global stay_on_while_plugged_in 0; adb shell sync; adb reboot; sleep 15; timeout 200 adb wait-for-device; for i in $(seq 1 80); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
   sleep 60; adb root; sleep 3; timeout 60 adb wait-for-device; adb exec-out screencap -p > shots/boot.png
+  adb shell settings put system screen_off_timeout 15000      # the emulator sets it to "never" at every start
   for i in $(seq 1 24); do adb shell dumpsys power | grep -q "mWakefulness=Awake" || break; sleep 5; done
   adb shell dumpsys power | grep -E "mWakefulness=|mStayOn=|mScreenOffTimeoutSetting|WAKE_LOCK|mUserActivitySummary" > shots/power.txt; adb shell dumpsys window | grep -E "mHoldScreen|mCurrentFocus|KEEP_SCREEN" >> shots/power.txt; echo "waited $i"
   S1=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S2=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r')
