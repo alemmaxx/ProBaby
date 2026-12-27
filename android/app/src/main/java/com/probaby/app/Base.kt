@@ -99,6 +99,8 @@ object Net {
     const val NONE = "0.0.0.0"   // in the QR: this baby phone has no WiFi, meet over the internet
     /* "WiFi", "Data" or null */
     fun kind(c: Context): String? = if (wifiIp() != null) "WiFi" else { val m = c.getSystemService(ConnectivityManager::class.java); if (m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) "Data" else null }
+    /* this phone is on a WiFi that costs nothing (not a SIM, not a hotspot) */
+    fun free(c: Context): Boolean = try { val m = c.getSystemService(ConnectivityManager::class.java); m.getNetworkCapabilities(m.activeNetwork)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) } == true } catch (e: Exception) { false }
     fun wifiIp(): String? = try {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback && Regex("^(wlan|swlan|wifi|ap|softap).*").matches(it.name) }
@@ -168,6 +170,9 @@ class Awake(c: Context) {
     private var held = true
     /* false lets the phone sleep */
     fun hold(v: Boolean) { if (held == v) return; held = v; try { if (v) { w.acquire(); f.acquire() } else { w.release(); f.release() } } catch (e: Exception) {} }
+    /* the fast WiFi mode is only needed while phones are connected */
+    private var quick = true
+    fun wifi(v: Boolean) { if (quick == v) return; quick = v; try { if (v) f.acquire() else f.release() } catch (e: Exception) {} }
     @Suppress("DEPRECATION")
     private val f = (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "probaby:wifi").apply { setReferenceCounted(false); acquire() }
     fun release() { try { w.release() } catch (e: Exception) {}; try { f.release() } catch (e: Exception) {} }

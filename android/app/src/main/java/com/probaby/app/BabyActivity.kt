@@ -44,8 +44,11 @@ class BabyActivity : AppCompatActivity() {
     private var boot = false
     private fun boots(i: Intent) { if (!i.getBooleanExtra("boot", false)) return
         i.removeExtra("boot"); boot = true; showQr = false; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
-        main.postDelayed({ if (boot) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }, 20_000) }
-    override fun onUserInteraction() { super.onUserInteraction(); if (boot) { boot = false; if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
+        main.postDelayed({ if (boot) { rest = true; light() } }, 20_000) }
+    /* dark page: the screen may go off completely, the camera goes on. Not for the night light, and not when the phone could stop the app */
+    private var rest = false; var lit = true; private set
+    private fun light() { val v = glow || (!rest && (!dim || Stay.risk(this))); if (v == lit) return; lit = v; if (v) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    override fun onUserInteraction() { super.onUserInteraction(); rest = false; if (boot) { boot = false; if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false) }; light() }
     private fun denied() = setContentView(col().apply {
         gravity = Gravity.CENTER; setPadding(dp(28), 0, dp(28), 0)
         addView(txt(t("Benarkan kamera & mik", "Allow camera & mic"), 20, C.CREAM, true).apply { gravity = Gravity.CENTER })
@@ -92,7 +95,7 @@ class BabyActivity : AppCompatActivity() {
     private fun refresh() {
         warn.visibility = if (Stay.risk(this)) View.VISIBLE else View.GONE; auton.visibility = if (!Stay.risk(this) && Prefs(this).paired && Boot.missing(this)) View.VISIBLE else View.GONE; mute.visibility = if (Notes.shows(this) && !Stay.risk(this) && auton.visibility == View.GONE) View.VISIBLE else View.GONE
         val s = BabyService.inst ?: run { status.text = t("Memulakan…", "Starting…"); if (ran && visible && ++gone > 2) off(); return }
-        ran = true; gone = 0; glow(s)
+        ran = true; gone = 0; glow(s); light()
         s.preview.to = view; (visible && !dim && !glow).let { if (s.wantPreview != it) s.wantPreview = it }
         if (front != s.mirrored) { front = s.mirrored; view?.setMirror(front) }
         val code = s.qr(); val n = s.parents; val kind = Net.kind(this)

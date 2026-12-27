@@ -57,6 +57,9 @@ object Rtc {
                 p.encodings.forEach { it.maxBitrateBps = max; it.maxFramerate = minOf(cap, if (q == 0) 15 else 24) } } else p.encodings.forEach { it.maxBitrateBps = 64_000 }
             s.parameters = p } catch (e: Exception) {} }
     }
+    /* a silent room sends almost nothing: saves battery and data on both phones. Any sound goes out as before. */
+    fun quietLine(sdp: String): String { val pt = Regex("a=rtpmap:(\\d+) opus/", RegexOption.IGNORE_CASE).find(sdp)?.groupValues?.get(1) ?: return sdp
+        return sdp.split("\r\n").joinToString("\r\n") { if (it.startsWith("a=fmtp:$pt ") && "usedtx" !in it) "$it;usedtx=1" else it } }
     fun talkSender(pc: PeerConnection): RtpSender? = try { pc.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO }?.sender } catch (e: Exception) { null }
 
     open class Sdp : SdpObserver {
@@ -121,7 +124,7 @@ class Peer(engine: Rtc.Engine, private val link: Link, private val onTrack: (Med
                     }, MediaConstraints())
                 }
             }, SessionDescription(SessionDescription.Type.OFFER, j.optString("s")))
-            "answer" -> pc.setRemoteDescription(object : Rtc.Sdp() { override fun onSetSuccess() { main.post { flush() } } }, SessionDescription(SessionDescription.Type.ANSWER, j.optString("s")))
+            "answer" -> pc.setRemoteDescription(object : Rtc.Sdp() { override fun onSetSuccess() { main.post { flush() } } }, SessionDescription(SessionDescription.Type.ANSWER, Rtc.quietLine(j.optString("s"))))
             "ice" -> { val c = IceCandidate(j.optString("m"), j.optInt("i"), j.optString("c")); if (remote) pc.addIceCandidate(c) else waiting.add(c) }
             else -> return false
         }

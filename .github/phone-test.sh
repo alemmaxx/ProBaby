@@ -3,6 +3,7 @@ mkdir -p shots
 mkdir -p feed; head -c 3000000 /dev/urandom > feed/new.apk; echo '{"code":999,"file":"new.apk","mb":"3","sha256":"00"}' > feed/version.json; python3 -m http.server 8090 --directory feed >/dev/null 2>&1 &
 adb shell settings put global hide_error_dialogs 1   # the emulator's own launcher sometimes hangs
 adb logcat -c
+adb shell settings put system screen_off_timeout 1800000
 echo 'TOYYIBPAY_SECRET_KEY=test' > functions/.secret.local; echo 'TOYYIB_URL=http://127.0.0.1:8091' > functions/.env.local
 python3 .github/fake-toyyib.py >/dev/null 2>&1 &
 (cd functions && npm install --no-audit --no-fund --silent)
@@ -60,12 +61,12 @@ boots() {
   D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r'); adb shell am force-stop $P; adb shell appops set $P SYSTEM_ALERT_WINDOW allow
   adb shell "rm -f $D/files/clips/*; echo '<map><boolean name=\"paired\" value=\"true\" /><int name=\"rec\" value=\"3\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
   adb shell am start -W -n $P/.BabyActivity >/dev/null; sleep 10; echo "before: $(adb shell cat $D/shared_prefs/pb.xml | grep -c 'babyOn. value=.true')"
-  adb shell sync; adb reboot; sleep 15; timeout 200 adb wait-for-device; for i in $(seq 1 80); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+  adb shell settings put system screen_off_timeout 15000; adb shell settings put global stay_on_while_plugged_in 0; adb shell sync; adb reboot; sleep 15; timeout 200 adb wait-for-device; for i in $(seq 1 80); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
   sleep 60; adb root; sleep 3; timeout 60 adb wait-for-device; adb exec-out screencap -p > shots/boot.png
   S1=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S2=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r')
-  R=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); echo "after restart: service $R, recording $S1 -> $S2, listening $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
+  R=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); W=$(adb shell dumpsys power | grep -o "mWakefulness=[A-Za-z]*" | head -1); echo "screen $W"; echo "after restart: service $R, recording $S1 -> $S2, listening $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
   adb logcat -d | grep -E "AndroidRuntime|probaby" | tail -60 > shots/bootlog.txt
-  [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && echo "BOOT OK"
+  [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
 }
 boots 2>&1 | tee shots/boot.txt
 grep -q "^BOOT OK" shots/boot.txt && grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt

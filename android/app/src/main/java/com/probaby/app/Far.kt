@@ -148,7 +148,7 @@ class Far(engine: Rtc.Engine, private val onTrack: (MediaStreamTrack) -> Unit, p
             pc.createAnswer(object : Rtc.Sdp() { override fun onCreateSuccess(d: SessionDescription) { local(d, cb) } }, MediaConstraints())
         } }
         override fun onSetFailure(e: String?) { main.post { close() } }
-    }, SessionDescription(SessionDescription.Type.OFFER, sdp))
+    }, SessionDescription(SessionDescription.Type.OFFER, Rtc.quietLine(sdp)))
 
     private fun channel(d: DataChannel) {
         if (closed) return

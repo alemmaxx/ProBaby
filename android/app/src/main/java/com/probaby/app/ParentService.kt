@@ -163,7 +163,7 @@ class ParentService : Service() {
     var box: FloatBox? = null; private set
     fun float(shape: Float, lift: Float): Boolean { unfloat(); box = try { FloatBox(this, shape, lift) } catch (e: Exception) { null }; return box != null }
     fun unfloat() { val b = box ?: return; box = null; b.close(); watching = false }
-    private fun live() { on = true; wasOn = true; line(); rest(); mark(); told = null; for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, "")); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
+    private fun live() { on = true; wasOn = true; looked = null; look(); line(); rest(); mark(); told = null; for (a in arrayOf(Alarm.LOST, Alarm.STOPPED)) Notes.hide(this, Notes.noticeId(a, "")); seenLost = false; quietUntil.remove(Alarm.LOST.name); status() }
     fun data(v: Boolean) { prefs.data = v; tell(JSONObject().put("t", "data").put("on", v)); if (!v && isFar) main.postDelayed({ if (isFar) link?.close() }, 500); onChange?.invoke() }
     private fun ended(l: Line) {
         if (link !== l) return
@@ -179,7 +179,7 @@ class ParentService : Service() {
         if (j.optString("t") != "st") return
         cool = j.optBoolean("cl"); hd = j.optInt("hd", 1); heat = j.optInt("tp"); sound = j.optInt("sn"); if (sound == 5) song = j.optString("sm"); light = j.optInt("lt", -1)
         vh = j.optInt("vh"); vf = j.optInt("vf"); vw = j.optString("vw"); if (watching && vw == "bandwidth" && vh in 1..400) weakAt = android.os.SystemClock.elapsedRealtime(); newest = j.optString("rn"); recNow = j.optBoolean("rx"); soothe = j.optBoolean("so"); soothing = j.optBoolean("sg"); luma = j.optInt("lu", 128); back = j.optInt("bk"); glow = j.optInt("gl", -1); babyRisk = j.optBoolean("bg"); level = j.optInt("lv"); babyBat = j.optInt("bat", -1); babyCharging = j.optBoolean("ch"); micOk = j.optBoolean("mic", true)
-        babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
+        babyFree = j.optBoolean("fr"); babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
         if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)
@@ -188,12 +188,19 @@ class ParentService : Service() {
 
     @Volatile private var cur = ""       // the saved choice may already be another camera
     private fun mark() = prefs.last(cur, System.currentTimeMillis())
+    /* the page is open: the baby phone then reports 3 times a second, otherwise once in 2 seconds */
+    var eyes = false; set(v) { if (field != v) { field = v; look() } }
+    private var looked: Boolean? = null
+    private fun look() { val v = eyes || watching || box != null || talking; if (on && looked != v) { looked = v; tell(JSONObject().put("t", "look").put("on", v)) } }
+    /* both phones on a WiFi that costs nothing: no time limit for the video */
+    private var babyFree = false; private var myFree = false; val free get() = babyFree && myFree
     private val moved = Runnable { if (!isFar) Meet.fresh() }
     private var beats = 0
     private val tick = object : Runnable { override fun run() {
         if (!run) return
         if (++beats % 2 == 0) { tell(JSONObject().put("t", "ping")); sides.forEach { it.beat() } }
         if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (prefs.data && Pro.ok(this@ParentService) && Net.wifiIp() == null) LOST_DATA_MS else LOST_MS)) ring(Alarm.LOST)
+        look(); if (beats % 5 == 1) myFree = Net.free(this@ParentService)
         if (beats % 2 == 0) line(); if (beats % 5 == 0) rest(); if (on && beats % 60 == 0) mark()
         if (beats % 30 == 0) { val (b, c) = battery(this@ParentService); if (b <= 15 && !c) ring(Alarm.MY_BATTERY) }
         if (speaking && ++keep % 20 == 0) tell(JSONObject().put("t", "talk").put("on", true))   // long talks: the baby phone gives up after 60 s of silence

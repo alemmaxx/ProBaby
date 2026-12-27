@@ -30,7 +30,7 @@ class FloatBox(private val s: ParentService, shape: Float, lift: Float) {
     private val began = SystemClock.elapsedRealtime(); private var seen = -1L; private var seenAt = began; private var closed = false
     private val tick = object : Runnable { override fun run() { if (closed) return
         val now = SystemClock.elapsedRealtime()
-        if (s.isFar && now - began > 900_000) { s.unfloat(); return }       // mobile data: closes by itself
+        if (s.isFar && !s.free && now - began > 900_000) { s.unfloat(); return }       // mobile data: closes by itself
         if (s.on && !s.watching) s.watching = true
         if (s.video.to !== view) s.video.to = view
         if (s.video.frames != seen) { seen = s.video.frames; seenAt = now }

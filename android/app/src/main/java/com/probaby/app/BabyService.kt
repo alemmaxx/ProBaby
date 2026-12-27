@@ -20,7 +20,7 @@ class BabyService : Service() {
     private lateinit var prefs: Prefs; private lateinit var awake: Awake; private lateinit var hold: Net.Hold
     private var server: ServerSocket? = null; private var announce: Net.Announce? = null
     @Volatile private var port = 0; private var servedIp: String? = null
-    private class Client(val link: Line) { var peer: Peer? = null; var video = false; val since = SystemClock.elapsedRealtime() }
+    private class Client(val link: Line) { var peer: Peer? = null; var video = false; var look = true; val since = SystemClock.elapsedRealtime() }
     private val clients = LinkedHashMap<Line, Client>(); private var meet: Meet? = null; private val calls = HashSet<Far>()
     val cry = CryDetector(); val motion = MotionDetector(); private val motionTap = MotionTap(motion)
     lateinit var songs: Songs; private set; lateinit var clips: Clips; private set; lateinit var recorder: Recorder; private set
@@ -173,6 +173,7 @@ class BabyService : Service() {
         if (c.peer?.take(j) == true) return
         when (j.optString("t")) {
             "video" -> { c.video = j.optBoolean("on"); camera() }
+            "look" -> c.look = j.optBoolean("on", true)      // somebody has the page open
             "flip" -> flip()
             "glow" -> glow(j.optBoolean("on"))
             "recnow" -> { byHand = if (j.optBoolean("on")) SystemClock.elapsedRealtime() + 600_000 else 0; recording(); camera() }
@@ -240,14 +241,22 @@ class BabyService : Service() {
         if (byHand > 0 && SystemClock.elapsedRealtime() > byHand) { byHand = 0; recording() }
         if (beat % 6 == 0) measure()
         if (recMode > 0) { recorder.tick(recMode, prefs.recGb * 1_000_000_000L, crying, motion.isMoving()); if (beat % 30 == 0) heat() }; beat++
-        if (clients.isNotEmpty()) {
+        val seen = SystemClock.elapsedRealtime(); if (clients.isNotEmpty() || calls.isNotEmpty()) usedAt = seen; awake.wifi(seen - usedAt < 120_000)
+        // nobody looks: one message in 2 seconds is enough. Crying, a silent microphone or a new phone: at once and 3 times a second, as always
+        val micBad = seen - lastPcm > 7000 || seen - lastReal > 50_000
+        if (clients.isNotEmpty() && (heard || tell != wasTell || micBad || seen - saidAt >= 1900 || clients.values.any { it.look || seen - it.since < 15_000 })) {
+            wasTell = tell; saidAt = seen; said++
             val (b, ch) = battery(this@BabyService); val now = SystemClock.elapsedRealtime()
             val mic = now - lastPcm < 8000 + (if (now - micSince < 15000) 15000 else 0) && now - lastReal < 60000
-            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("vh", vh).put("vf", vf).put("vw", why).put("rn", recorder.last).put("rx", byHand > 0).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bk", motionTap.back).put("bg", Stay.risk(this@BabyService)).put("gl", if (!prefs.glow) 0 else if (glowing) 1 else 2).put("bat", b).put("ch", ch).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
+            if (beat % 15 == 0 || said == 1L) net = Net.free(this@BabyService)
+            val j = JSONObject().put("t", "st").put("lv", cry.level()).put("cry", tell).put("vh", vh).put("vf", vf).put("vw", why).put("rn", recorder.last).put("rx", byHand > 0).put("so", prefs.soothe).put("sg", prefs.soothe && soothe.soothing()).put("lu", motionTap.luma.toInt()).put("bk", motionTap.back).put("bg", Stay.risk(this@BabyService)).put("gl", if (!prefs.glow) 0 else if (glowing) 1 else 2).put("bat", b).put("ch", ch).put("fr", net).put("mic", mic).put("v", Update.code(this@BabyService)).put("nm", model).put("rm", prefs.rec).put("gb", prefs.recGb).put("rs", recState).put("mv", motion.isMoving()).put("z", prefs.zone).put("cl", prefs.cool).put("hd", prefs.hd).put("tp", batteryHeat(this@BabyService)).put("sn", sound.kind).put("sm", if (sound.kind == 5) sound.song else "").put("lt", if (light) 1 else if (Light.has(this@BabyService)) 0 else -1)
             clients.keys.toList().forEach { it.send(j) }
         }
         main.postDelayed(this, if (clients.isEmpty() && calls.isEmpty() && recMode == 0 && !capturing) 1000 else 350)      // nobody here and nothing to record: slower
     } }
+
+    private var wasTell = false; private var saidAt = 0L; private var usedAt = SystemClock.elapsedRealtime(); private var net = false
+    var said = 0L; private set
 
     /* the camera only runs when somebody is watching */
     private fun camera() {

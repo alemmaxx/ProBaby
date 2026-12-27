@@ -31,7 +31,7 @@ class ParentActivity : AppCompatActivity() {
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
     private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private var full = false; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
     val look = NightDrawer(); private var pip = false; private lateinit var pipBtn: View; private lateinit var recBtn: LinearLayout; private lateinit var netTx: TextView; private lateinit var zoomTx: TextView; private lateinit var page: LinearLayout
-    private var video = true; private var built = false; private var visible = false
+    private var video = true; private var built = false; private var visible = false; private var liveAt = 0L      // the first seconds are not judged
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val scan = registerForActivityResult(ScanContract()) { r ->
@@ -292,7 +292,8 @@ class ParentActivity : AppCompatActivity() {
         if (s.on && s.isFar != wasFar) { wasFar = s.isFar; video = !wasFar }
         bTalk.set(s.talking, if (s.locked) t("Tamat", "End") else t("Cakap", "Talk")); bLight.set(s.on && s.light == 1); bSleep.set(s.on && s.sound > 0); bRec.set(s.on && s.recMode > 0)
         // on data the video closes by itself after 2 minutes
-        if (s.isFar && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > (if (pip) 900_000 else 120_000)) video = false
+        if (s.eyes != visible) s.eyes = visible
+        if (s.isFar && !s.free && video && zoneBox == null && android.os.SystemClock.elapsedRealtime() - videoAt > (if (pip) 900_000 else 120_000)) video = false
         if (s.box != null) return      // the small window has the picture
         val want = visible && video; if (s.watching != want) s.watching = want
         if (s.video.to !== view) s.video.to = view
@@ -309,12 +310,12 @@ class ParentActivity : AppCompatActivity() {
         old.visibility = if (differs) View.VISIBLE else View.GONE
         if (differs) old.text = if (s.babyVersion < mine) t("Kemas kini telefon bayi", "Update the baby phone") else t("Kemas kini telefon ini", "Update this phone")
         val now = android.os.SystemClock.elapsedRealtime(); if (s.video.frames != seen) { seen = s.video.frames; seenAt = now }
-        val live = s.on && video && now - seenAt < 4000; fit()
+        val live = s.on && video && now - seenAt < 4000; if (!live) liveAt = 0 else if (liveAt == 0L) liveAt = now; val warm = now - liveAt < 6000; fit()
         cover.visibility = if (live) View.GONE else View.VISIBLE; pipBtn.visibility = if (live && !pip && zoneBox == null && canFloat) View.VISIBLE else View.GONE
         recBtn.visibility = if (live && !pip && zoneBox == null) View.VISIBLE else View.GONE; if (recBtn.isSelected != s.recNow) { recBtn.isSelected = s.recNow; recBtn.background = tapBox(if (s.recNow) 0xFFE5484D.toInt() else 0x99131A2B.toInt(), 12); (recBtn.getChildAt(1) as TextView).text = if (s.recNow) t("Henti", "Stop") else t("Rakam", "Rec") }
         // tells a weak line from a busy phone
-        val slow = s.vf in 1..9 || s.vh in 1..300; netTx.visibility = if (live && !pip && s.vh > 0) View.VISIBLE else View.GONE
-        netTx.text = (if (slow && s.vw == "cpu") t("Telefon bayi sibuk · ", "Baby phone busy · ") else if (slow && s.vw == "bandwidth") t("Isyarat lemah · ", "Weak signal · ") else "") + "${s.vh}p · ${s.vf} fps"; netTx.setTextColor(if (slow) C.LAMP else C.CREAM)
+        val slow = !warm && (s.vf in 1..9 || s.vh in 1..300); netTx.visibility = if (live && !pip && s.vh > 0) View.VISIBLE else View.GONE
+        netTx.text = (if (slow && s.vw == "cpu") t("Telefon bayi sibuk · ", "Baby phone busy · ") else if (slow && s.vw == "bandwidth") t("Isyarat lemah · ", "Weak signal · ") else "") + "${s.vh}p" + (if (warm && s.vf < 10) "" else " · ${s.vf} fps"); netTx.setTextColor(if (slow) C.LAMP else C.CREAM)
         cover.text = when {
             s.on && !video -> if (prefs.quiet) t("Video tutup\nAlarm tutup", "Video off\nAlarm off") else t("Video tutup\nPenggera aktif", "Video off\nAlarm on")
             s.on -> t("Membuka video…", "Opening video…")
@@ -337,6 +338,6 @@ class ParentActivity : AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { if (!visible) return; if (built) { refresh(); ParentService.inst?.let { bar.push(if (it.on) it.level else 0) } }; window.decorView.postDelayed(this, 400) } }
     override fun onStart() { super.onStart(); visible = true; Pro.sweep(this) { ParentService.inst?.retry() }; ParentService.inst?.unfloat(); if (wantBox) window.decorView.postDelayed({ if (wantBox && visible) { if (android.provider.Settings.canDrawOverlays(this)) boxed() else wantBox = false } }, 1200); ParentService.inst?.retry(); window.decorView.post(poll) }
-    override fun onStop() { super.onStop(); visible = false; if (finder != null) close(); ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.let { if (it.box == null) it.watching = false } }
+    override fun onStop() { super.onStop(); visible = false; if (finder != null) close(); ParentService.inst?.talk(false); window.decorView.removeCallbacks(poll); ParentService.inst?.let { if (it.box == null) it.watching = false; it.eyes = false } }
     override fun onDestroy() { ParentService.inst?.video?.let { if (it.to === view) it.to = null }; view?.release(); super.onDestroy() }
 }

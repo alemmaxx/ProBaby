@@ -55,6 +55,11 @@ class LoopTest {
         BabyService.inst!!.checkSilence = false
         until("wifi address", 40) { !BabyService.inst!!.qr().contains("|0.0.0.0|") }
         Thread.sleep(2500); shot("3-baby")
+        // dark page: the screen may go off; touched again it stays on
+        fun page(): BabyActivity? { var a: BabyActivity? = null; ins.runOnMainSync { a = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<BabyActivity>().firstOrNull() }; return a }
+        assertTrue(page()!!.lit); tap("Malap"); until("screen may go off", 6) { page()?.lit == false }; ins.uiAutomation.performGlobalAction(1); until("screen stays on", 6) { page()?.lit == true }
+        // sound line: only the opus line changes, once
+        val sd = "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=fmtp:96 x=1\r\n"; assertEquals(sd.replace("fec=1", "fec=1;usedtx=1"), Rtc.quietLine(sd)); assertEquals(Rtc.quietLine(sd), Rtc.quietLine(Rtc.quietLine(sd))); assertEquals("x", Rtc.quietLine("x"))
         // night light: off until asked for, then orange and with the camera on the screen side; afterwards everything as before
         assertFalse(BabyService.inst!!.glowing); ui { BabyService.inst!!.glow(true) }; until("glowing", 8) { BabyService.inst!!.glowing && Prefs(c).front }; shot("3d-glow"); ui { BabyService.inst!!.glow(false) }; until("glow off", 8) { !BabyService.inst!!.glowing && !Prefs(c).front }; Thread.sleep(1500)
         // no WiFi, only mobile data: the QR is there at once, and it is enough to connect
@@ -63,6 +68,13 @@ class LoopTest {
         until("connected with data on both phones", 70) { ParentService.inst?.let { it.on && it.isFar } == true }; assertTrue("free days start now", Pro.started(c)); assertFalse(ParentService.inst!!.watching)
         // the back arrow keeps listening
         tap("Kembali"); Thread.sleep(1500); assertTrue(find(ins.uiAutomation.rootInActiveWindow, "Telefon ini untuk?")); assertTrue(ParentService.inst!!.on); shot("3c-home")
+        // page closed: few messages and hardly any sound packets while the room is silent; crying is still told at once
+        fun heard(): Long { val pc = ParentService::class.java.getDeclaredField("pcNow").apply { isAccessible = true }.get(ParentService.inst) as org.webrtc.PeerConnection; val l = java.util.concurrent.CountDownLatch(1); var n = -1L
+            pc.getStats { r -> n = r.statsMap.values.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members?.get("packetsReceived")?.toString()?.toLong() ?: -1L; l.countDown() }; l.await(5, java.util.concurrent.TimeUnit.SECONDS); return n }
+        Thread.sleep(16_000); val s0 = BabyService.inst!!.said; val h0 = heard(); Thread.sleep(10_000); val s1 = BabyService.inst!!.said - s0; val h1 = heard() - h0; android.util.Log.i("pbfar", "closed page: $s1 messages, $h1 sound packets in 10 s")
+        assertTrue("messages $s1", s1 in 3..8); assertTrue("sound $h1", h0 > 0 && h1 < 350)
+        ui { ParentService.inst!!.quiet(true); weep(LogicTone.cry()) }; until("cry", 20) { BabyService.inst!!.cry.isCrying() || run { ui { weep(LogicTone.cry()) }; BabyService.inst!!.cry.isCrying() } }; val s2 = BabyService.inst!!.said; Thread.sleep(2500); assertTrue("fast while crying", BabyService.inst!!.said - s2 >= 4)
+        until("calm", 40) { !BabyService.inst!!.cry.isCrying() }; ui { ParentService.inst!!.quiet(false) }; assertNull(ParentService.inst!!.alarm)
         // home WiFi is back: changes over by itself, and the saved address is learned
         sh("svc wifi enable"); until("over to WiFi", 90) { ParentService.inst!!.let { it.on && !it.isFar } }; assertFalse(Prefs(c).pair!!.ip == Net.NONE)
         // leaving home while connected: the WiFi goes away, the phones find each other over data by themselves

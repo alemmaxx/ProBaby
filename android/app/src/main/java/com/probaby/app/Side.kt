@@ -55,20 +55,20 @@ class Side(private val s: ParentService, private val prefs: Prefs, var pair: Pai
     private fun hello() { tell(JSONObject().put("t", "video").put("on", watching)); if (prefs.data) tell(JSONObject().put("t", "data").put("on", true)) }
     fun retry() = tries.wake(); fun once() = tries.once(); val away get() = if (on) 0L else tries.away
     private fun line() { val want = run && !on && tries.fails > 0 && prefs.data && Pro.ok(s); if (want && watcher == null) watcher = Watcher(s, prefs, pair) { retry() } else if (!want) { watcher?.stop(); watcher = null } }
-    private var beats = 0
-    private fun live() { on = true; wasOn = true; prefs.last(pair.id, System.currentTimeMillis()); s.sideBack(this) }
+    private var beats = 0; private var looked: Boolean? = null; private var babyFree = false; val free get() = babyFree
+    private fun live() { on = true; wasOn = true; looked = null; prefs.last(pair.id, System.currentTimeMillis()); s.sideBack(this) }
     private fun ended(l: Line) { if (link !== l) return; link = null; peer?.close(); peer = null; if (on) { downSince = SystemClock.elapsedRealtime(); tries.wake(); prefs.last(pair.id, System.currentTimeMillis()) }; on = false; level = 0; crying = false }
     private fun msg(l: Line, j: JSONObject) {
         if (link !== l || peer?.take(j) == true) return
         if (j.optString("t") == "bye") { prefs.last(pair.id, System.currentTimeMillis()); tries.wake(); on = false; wasOn = false; s.ring(ParentService.Alarm.STOPPED, name); return }
         if (j.optString("t") != "st") return
-        level = j.optInt("lv"); bat = j.optInt("bat", -1); crying = j.optBoolean("cry"); prefs.name(pair.id, j.optString("nm"), false)
+        babyFree = j.optBoolean("fr"); level = j.optInt("lv"); bat = j.optInt("bat", -1); crying = j.optBoolean("cry"); prefs.name(pair.id, j.optString("nm"), false)
         if (crying && !prefs.quiet) s.ring(ParentService.Alarm.CRY, name)
         if (!j.optBoolean("mic", true)) s.ring(ParentService.Alarm.MIC, name)
         if (bat in 0..20 && !j.optBoolean("ch")) s.ring(ParentService.Alarm.BATTERY, name)
     }
     /* called every 2 seconds */
-    fun beat() { line(); if (on && ++beats % 30 == 0) prefs.last(pair.id, System.currentTimeMillis()); tell(JSONObject().put("t", "ping")); if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (Net.wifiIp() == null) 45_000 else 12_000)) s.ring(ParentService.Alarm.LOST, name) }
+    fun beat() { line(); (s.eyes || watching).let { if (on && looked != it) { looked = it; tell(JSONObject().put("t", "look").put("on", it)) } }; if (on && ++beats % 30 == 0) prefs.last(pair.id, System.currentTimeMillis()); tell(JSONObject().put("t", "ping")); if (!on && wasOn && SystemClock.elapsedRealtime() - downSince > (if (Net.wifiIp() == null) 45_000 else 12_000)) s.ring(ParentService.Alarm.LOST, name) }
     fun close(bye: Boolean) { if (on) prefs.last(pair.id, System.currentTimeMillis()); run = false; watcher?.stop(); watcher = null; tries.once(); if (bye) tell(JSONObject().put("t", "bye")); val l = link; main.postDelayed({ l?.close(); peer?.close(); peer = null }, if (bye) 300 else 0) }
 }
 
@@ -96,7 +96,8 @@ class AllActivity : androidx.appcompat.app.AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { if (!visible) return
         val s = ParentService.inst; if (s == null || s.alarm != null) { finish(); return }       // the alarm is shown on the main page
-        if ((s.isFar || s.sides.any { it.isFar }) && SystemClock.elapsedRealtime() - since > 120_000) { finish(); return }     // mobile data: closes by itself
+        s.eyes = true
+        if (((s.isFar && !s.free) || s.sides.any { it.isFar && !(it.free && Net.free(this@AllActivity)) }) && SystemClock.elapsedRealtime() - since > 120_000) { finish(); return }     // mobile data: closes by itself
         tiles.forEach { x -> val tap = x.side?.video ?: s.video; if (tap.to !== x.view) tap.to = x.view
             if (x.side != null) x.side.watching = true else if (!s.watching) s.watching = true
             val now = SystemClock.elapsedRealtime(); if (tap.frames != x.frames) { x.frames = tap.frames; x.at = now }; val on = x.side?.on ?: s.on; val cry = x.side?.crying ?: s.soothing
@@ -105,6 +106,6 @@ class AllActivity : androidx.appcompat.app.AppCompatActivity() {
             x.box.background = box(if (cry) C.ROSE else C.NIGHT, 14) }
         root.postDelayed(this, 400) } }
     override fun onStart() { super.onStart(); visible = true; if (::root.isInitialized) root.post(poll) }
-    override fun onStop() { super.onStop(); visible = false; tiles.forEach { x -> x.side?.watching = false; val tap = x.side?.video ?: ParentService.inst?.video; if (tap?.to === x.view) tap.to = null }; ParentService.inst?.watching = false; if (!isFinishing) finish() }
+    override fun onStop() { super.onStop(); visible = false; tiles.forEach { x -> x.side?.watching = false; val tap = x.side?.video ?: ParentService.inst?.video; if (tap?.to === x.view) tap.to = null }; ParentService.inst?.let { it.watching = false; it.eyes = false }; if (!isFinishing) finish() }
     override fun onDestroy() { tiles.forEach { it.view.release() }; super.onDestroy() }
 }
