@@ -16,6 +16,12 @@ public final class Night {
         }
         return n;
     }
+    /* when the baby phone was off or asleep between two times it was on, longer than 3 minutes; as {start, end} */
+    public static List<long[]> gaps(List<long[]> on, long from, long to) {
+        List<long[]> r = new ArrayList<>(), s = new ArrayList<>(on); s.sort(Comparator.comparingLong(x -> x[0])); long end = -1;
+        for (long[] x : s) { if (end >= 0 && x[0] - end >= 180) { long a = Math.max(from, end), b = Math.min(to, x[0]); if (b - a >= 180) r.add(new long[]{a, b}); } end = Math.max(end, x[0] + x[1]); }
+        return r;
+    }
     /* inside the window, in order, overlapping ones joined; as {start, end} */
     private static List<long[]> cut(List<long[]> l, long from, long to) {
         List<long[]> r = new ArrayList<>(); List<long[]> s = new ArrayList<>(l); s.sort(Comparator.comparingLong(x -> x[0]));

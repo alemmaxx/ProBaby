@@ -192,6 +192,8 @@ class LogActivity : androidx.appcompat.app.AppCompatActivity() {
             addView(txt(if (System.currentTimeMillis() / 1000 < n0 + 14 * 3600) t("Malam ini", "Tonight") else t("Malam tadi", "Last night"), 18, C.CREAM, true))
             fun line(ic: Int, a: String, b: String) = addView(row().apply { addView(icon(ic, C.LAMP), lp(dp(22), dp(22))); addView(txt(a, 15, C.SOFT), lp(0, WRAP, 1f, l = dp(12))); addView(txt(b, 16, C.CREAM, true)) }, lp(FILL, WRAP, t = dp(12)))
             line(R.drawable.ic_moon, t("Senyap paling lama", "Longest quiet time"), long(night.quiet)); line(R.drawable.ic_ear, t("Menangis", "Crying"), if (night.cries == 0) t("Tiada", "None") else "${night.cries} " + t("kali", "times") + " · " + len(night.crying)); line(R.drawable.ic_video, t("Dipantau", "Watched"), long(night.watched))
+            val hm = SimpleDateFormat("HH:mm", Locale.US); val gaps = Night.gaps(o, n0, n0 + 14 * 3600)
+            gaps.sortedByDescending { it[1] - it[0] }.take(4).sortedBy { it[0] }.forEachIndexed { i, x -> line(R.drawable.ic_stop, if (i == 0) t("Terhenti", "Stopped") else "", hm.format(Date(x[0] * 1000)) + "–" + hm.format(Date(x[1] * 1000))) }
         }, lp(FILL, WRAP, b = dp(12)))
         if (e.isEmpty()) { list.addView(txt(t("Belum ada tangisan", "No crying yet"), 16, C.SOFT)); return }
         val day = SimpleDateFormat("yyyyMMdd", Locale.US); val hm = SimpleDateFormat("HH:mm", Locale.US); val today = day.format(Date())

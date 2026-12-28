@@ -179,6 +179,8 @@ public class LogicTest {
         java.util.List<long[]> cry = java.util.Arrays.asList(new long[]{5000, 300}, new long[]{20000, 600}, new long[]{90000, 60}), on = java.util.Arrays.asList(new long[]{1000, 10000}, new long[]{15000, 30000});
         Night n = Night.of(cry, on, 2000, 40000);
         assertEquals(2, n.cries); assertEquals(900, n.crying); assertEquals(9000 + 25000, n.watched); assertEquals(40000 - 20600, n.quiet);
+        java.util.List<long[]> gp = Night.gaps(java.util.Arrays.asList(new long[]{0, 1000}, new long[]{1100, 900}, new long[]{5000, 100}, new long[]{9000, 10}), 500, 8000);
+        assertEquals(2, gp.size()); assertEquals(2000, gp.get(0)[0]); assertEquals(5000, gp.get(0)[1]); assertEquals(5100, gp.get(1)[0]); assertEquals(8000, gp.get(1)[1]); assertEquals(0, Night.gaps(new java.util.ArrayList<>(), 0, 9).size());
         n = Night.of(cry, new java.util.ArrayList<>(), 0, 40000); assertEquals(0, n.watched); assertEquals(0, n.quiet);
     }
 }

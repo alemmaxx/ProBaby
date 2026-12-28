@@ -11,11 +11,17 @@ import androidx.core.content.ContextCompat
 /* The baby phone went off (empty battery, restart, app update): when it is on again, it goes back to work by itself. */
 class Boot : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.action == GUARD) { val p = Prefs(c); if (!p.babyOn) return; guard(c); val s = BabyService.inst; if (s != null) s.nudge() else if (p.paired && allowed(c)) resume(c); return }
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.intent.action.QUICKBOOT_POWERON")) return
         val p = Prefs(c); if (p.babyOn && p.paired && BabyService.inst == null) resume(c)
     }
     companion object {
         private var at = -100_000L
+        /* Some phones put an app to sleep although it asked to stay awake. An alarm every 10 minutes wakes the baby phone again */
+        const val GUARD = "com.probaby.app.GUARD"
+        private fun bell(c: Context) = android.app.PendingIntent.getBroadcast(c, 8, Intent(c, Boot::class.java).setAction(GUARD), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        fun guard(c: Context) { try { c.getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 600_000, bell(c)) } catch (e: Exception) {} }
+        fun unguard(c: Context) { try { c.getSystemService(android.app.AlarmManager::class.java).cancel(bell(c)) } catch (e: Exception) {} }
         fun allowed(c: Context) = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(c)
         /* Android gives camera and microphone only to an app that is on the screen, so open the baby page. Not allowed, or it did not help: ask for one tap */
         fun resume(c: Context) {

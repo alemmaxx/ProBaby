@@ -69,7 +69,13 @@ boots() {
   S1=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S2=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r')
   R=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); W=$(adb shell dumpsys power | grep -o "mWakefulness=[A-Za-z]*" | head -1); echo "screen $W"; echo "after restart: service $R, recording $S1 -> $S2, listening $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
   adb logcat -d | grep -E "AndroidRuntime|probaby" | tail -60 > shots/bootlog.txt
-  [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
+  # the phone freezes the app, then the alarm wakes it: it notices, and records again
+  echo "guard set: $(adb shell dumpsys alarm | grep -c 'com.probaby.app.GUARD')"; I=$(adb shell pidof $P | tr -d '\r'); adb logcat -c; adb shell kill -STOP $I; sleep 60; adb shell kill -CONT $I; adb shell am broadcast -n $P/.Boot -a com.probaby.app.GUARD >/dev/null; sleep 12
+  G=$(adb logcat -d | grep -c "baby: slept"); L=$(adb shell netstat -ltn 2>/dev/null | grep -c 47815); echo "frozen: noticed $G, listening $L"
+  # the app is closed by the phone: it opens again by itself
+  adb shell kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 8; adb shell am broadcast -n $P/.Boot -a com.probaby.app.GUARD >/dev/null; sleep 25; N=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); S3=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S4=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); echo "closed: service $N, recording $S3 -> $S4"
+  adb exec-out screencap -p > shots/closed.png; adb logcat -d | grep -E "AndroidRuntime|ANR in|pbfar" | tail -40 > shots/guardlog.txt
+  [ "$G" -gt 0 ] && [ "$L" -gt 0 ] && [ "$N" -gt 0 ] && [ "$S4" -gt "$S3" ] && [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
 }
 boots 2>&1 | tee shots/boot.txt
 grep -q "^BOOT OK" shots/boot.txt && grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt

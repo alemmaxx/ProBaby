@@ -85,7 +85,7 @@ class BabyService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(Notes.ON, n)
         } catch (e: Exception) { again(); return }
-        up = true; prefs.babyOn = true
+        up = true; prefs.babyOn = true; Boot.guard(this)
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
@@ -109,7 +109,7 @@ class BabyService : Service() {
     val busy get() = clients.isNotEmpty() || prefs.paired || prefs.rec > 0
     override fun onTaskRemoved(i: Intent?) { if (up && !busy) stopSelf() }
     /* "Henti" pressed: tell the parent phones it was on purpose, then stop */
-    fun halt(asked: Line? = null) { prefs.babyOn = false; if (prefs.glow) glow(false); clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
+    fun halt(asked: Line? = null) { prefs.babyOn = false; Boot.unguard(this); if (prefs.glow) glow(false); clients.keys.filter { it !== asked }.forEach { it.send(JSONObject().put("t", "bye")) }; main.postDelayed({ stopSelf() }, 500) }
     private fun again() { Boot.resume(this); stopSelf() }
 
     /* listen for parent phones; start again when the WiFi changes */
@@ -225,10 +225,16 @@ class BabyService : Service() {
 
     private val model = (if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else Build.MANUFACTURER + " " + Build.MODEL).replaceFirstChar { it.uppercase() }.take(24)
 
+    /* the phone had put us to sleep: take the lock again, and open the lines anew so the parent phone can come back at once */
+    private var tickAt = 0L
+    private fun slept(ms: Long) { android.util.Log.i("pbfar", "baby: slept ${ms / 1000} s"); awake.renew(); val now = SystemClock.elapsedRealtime(); lastPcm = now; lastReal = now; Meet.fresh(); if (calls.isEmpty()) meeting(); servedIp = null; serve() }
+    /* the 10 minute alarm */
+    fun nudge() { awake.renew(); main.removeCallbacks(tick); main.post(tick) }
     /* alive message + loudness + battery, 3 times a second */
     private val tick = object : Runnable { override fun run() {
         if (inst !== this@BabyService) return
         val heard = cry.isCrying(); val nowMs = SystemClock.elapsedRealtime()
+        if (tickAt > 0 && nowMs - tickAt > 45_000) slept(nowMs - tickAt); tickAt = nowMs
         if (prefs.soothe) when (soothe.step(nowMs, heard, sound.kind != 0 && !singing)) {
             Soothe.SONG -> { singing = true; cry.setOwnSound(true); sound.vol = 1; sound.play(4, 10) }
             Soothe.HUSH -> { if (singing) sound.play(0, 0); singing = false; cry.setOwnSound(false); cry.reset() }

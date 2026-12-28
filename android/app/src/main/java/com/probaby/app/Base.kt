@@ -170,6 +170,8 @@ class Awake(c: Context) {
     private var held = true
     /* false lets the phone sleep */
     fun hold(v: Boolean) { if (held == v) return; held = v; try { if (v) { w.acquire(); f.acquire() } else { w.release(); f.release() } } catch (e: Exception) {} }
+    /* ask again: some phones quietly take it away */
+    fun renew() { if (held) try { w.release(); w.acquire(); if (quick) { f.release(); f.acquire() } } catch (e: Exception) {} }
     /* the fast WiFi mode is only needed while phones are connected */
     private var quick = true
     fun wifi(v: Boolean) { if (quick == v) return; quick = v; try { if (v) f.acquire() else f.release() } catch (e: Exception) {} }
