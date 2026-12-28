@@ -175,6 +175,8 @@ class LoopTest {
         fun say(loud: Boolean) { val q = ShortArray(480) { if (loud) (5000 * Math.sin(it * 0.05)).toInt().toShort() else 0 }; for (i in 1..120) { ParentService.inst!!.hear(q, 480, 48000, 1); Thread.sleep(10) } }
         say(true); until("speaking", 5) { ParentService.inst!!.speaking && BabyService.inst!!.talking }; shot("13b-lock"); say(false); say(false); until("listening again", 8) { !ParentService.inst!!.speaking && !BabyService.inst!!.talking }; assertTrue(ParentService.inst!!.locked)
         tap("Tamat"); until("unlocked", 5) { !ParentService.inst!!.talking }
+        // the whole picture, nothing cut off
+        act()!!.let { a -> val v = a.view!!; val st = v.parent as android.view.View; android.util.Log.i("pb", "picture ${v.width}x${v.height} in ${st.width}x${st.height}, shape ${a.shape}"); assertTrue(a.shape > 0f && v.height <= st.height && v.width <= st.width && Math.abs(v.width / v.height.toFloat() - a.shape) < 0.02f) }
         // tap on the picture: a square here, focus on the baby phone
         val foc0 = Light.focused; sh("input tap 540 1000"); Thread.sleep(700); shot("13d-focus"); until("focus on the baby phone", 6) { Light.focused > foc0 && Light.at != null }; android.util.Log.i("pb", "focus " + Light.at!!.joinToString()); assertTrue(Light.at!!.all { it in 0.2f..0.8f })
         ui { ParentService.inst!!.autoFocus() }; until("auto focus", 5) { Light.at == null }

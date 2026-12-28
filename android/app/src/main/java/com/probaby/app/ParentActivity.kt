@@ -26,7 +26,7 @@ import org.webrtc.SurfaceViewRenderer
 
 class ParentActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
-    private var view: SurfaceViewRenderer? = null
+    internal var view: SurfaceViewRenderer? = null
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
     private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private var full = false; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
@@ -76,7 +76,7 @@ class ParentActivity : AppCompatActivity() {
         val touch = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: android.view.MotionEvent) = true
             override fun onDoubleTap(e: android.view.MotionEvent): Boolean { if (look.zoom > 1f) zoom(1f, 0.5f, 0.5f) else stage.performClick(); return true }
-            override fun onScroll(a: android.view.MotionEvent?, e: android.view.MotionEvent, dx: Float, dy: Float): Boolean { val v = view ?: return true; val z = look.zoom; if (z > 1f && v.width > 0) zoom(z, look.cx + dx / v.width / z, look.cy + dy / v.height / z) else { slide -= dy; fit() }; return true }
+            override fun onScroll(a: android.view.MotionEvent?, e: android.view.MotionEvent, dx: Float, dy: Float): Boolean { val v = view ?: return true; val z = look.zoom; if (z > 1f && v.width > 0) zoom(z, look.cx + dx / v.width / z, look.cy + dy / v.height / z); return true }
             override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { val v = view ?: return true; val p = ParentService.inst ?: return true
                 if (!p.on || !video || v.width == 0) return true
                 val x = (e.x - v.x) / v.width; val y = (e.y - v.y) / v.height
@@ -130,11 +130,10 @@ class ParentActivity : AppCompatActivity() {
         f.addView(alarm, FrameLayout.LayoutParams(FILL, FILL)); setContentView(f)
     }
 
-    internal lateinit var warn: TextView; private var pinching = false; private var shape = 0f; private var slide = 0f
-    /* an upright picture fills the width; what does not fit above and below is one drag away, and the whole screen (double tap) shows all of it */
+    internal lateinit var warn: TextView; private var pinching = false; internal var shape = 0f; private set
+    /* always the whole picture, the same view as on the baby phone. Bigger: double tap (whole screen) or two fingers */
     private fun fit() { val v = view ?: return; val w = stage.width; val h = stage.height; if (w == 0 || h == 0 || shape <= 0f) return
-        val all = full || pip || zoneBox != null || shape >= 1f; var a = w; var b = (w / shape).toInt(); if (all && b > h) { b = h; a = (h * shape).toInt() }
-        val room = maxOf(0f, (b - h) / 2f); slide = if (all) 0f else slide.coerceIn(-room, room); if (v.translationY != slide) v.translationY = slide
+        var a = w; var b = (w / shape).toInt(); if (b > h) { b = h; a = (h * shape).toInt() }
         val p = v.layoutParams; if (p.width != a || p.height != b) { p.width = a; p.height = b; v.layoutParams = p } }
     /* only the picture */
     private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old && (it !== warn || hide)) it.visibility = if (hide) View.GONE else View.VISIBLE } }
