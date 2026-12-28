@@ -47,6 +47,8 @@ class LoopTest {
         until("read to the end", 40) { down(rt()); Thread.sleep(500); find(rt(), "Saya dah baca dan setuju") }; pressText(rt(), "Teruskan"); Thread.sleep(500); assertFalse("not ticked yet", Terms.ok(c))
         until("tick", 10) { pressText(rt(), "Saya dah baca dan setuju") }; Thread.sleep(500); shot("1a-terms-end"); until("continue", 10) { pressText(rt(), "Teruskan"); Thread.sleep(400); Terms.ok(c) }
         until("plan page", 10) { find(ins.uiAutomation.rootInActiveWindow, "Guna kod") }; shot("1b-plan"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800)
+        // later the page shows when this phone agreed
+        assertTrue(System.currentTimeMillis() - Prefs(c).termsAt < 600_000); go(TermsActivity::class.java); until("date of agreeing", 10) { find(rt(), "✓ Anda setuju pada " + java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm", java.util.Locale.US).format(java.util.Date(Prefs(c).termsAt))) }; shot("1c-agreed"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800)
         go(ParentActivity::class.java); until("look inside without a camera", 10) { find(ins.uiAutomation.rootInActiveWindow, "+ Tambah kamera bayi") }; shot("2-pair"); assertNull(ParentService.inst)
         for (b in listOf("Video", "Suara", "Lampu")) tap(b); tap("Bunyi tidur"); tap("Hujan"); shot("2b-sleep"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(600); tap("Lagi"); shot("2c-more"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(600)
         tap("Rakaman"); Thread.sleep(1500); shot("2d-rec"); ins.uiAutomation.performGlobalAction(1); Thread.sleep(800); assertNull(ParentService.inst)

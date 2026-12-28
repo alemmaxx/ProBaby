@@ -92,6 +92,8 @@ class TermsActivity : AppCompatActivity() {
         list.addView(txt(t("Tarikh: ", "Date: ") + Terms.DATE, 12, C.SOFT), lp(FILL, WRAP, t = dp(14)))
         val sv = ScrollView(this).apply { background = box(C.CARD, 18); clipToOutline = true; contentDescription = "terms"; addView(list) }
         r.addView(sv, lp(FILL, 0, 1f, t = dp(10)))
+        // when this phone agreed, and to which text
+        if (done && p.termsAt > 0) r.addView(txt("✓ " + t("Anda setuju pada ", "You agreed on ") + java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm", java.util.Locale.US).format(java.util.Date(p.termsAt)), 15, C.MINT, true).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(14), 0, dp(6)) }, lp(FILL, WRAP))
         if (!done) {
             lateinit var next: TextView
             val tick = CheckBox(this).apply { textSize = 15f; setTextColor(C.CREAM); buttonTintList = android.content.res.ColorStateList.valueOf(C.LAMP); minHeight = dp(52); isChecked = ticked }
