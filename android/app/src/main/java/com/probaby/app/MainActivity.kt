@@ -16,6 +16,7 @@ class MainActivity : AppCompatActivity() {
         // already running: go straight back to it
         if (BabyService.inst != null) { startActivity(Intent(this, BabyActivity::class.java)); return }
         if (ParentService.inst != null) { startActivity(Intent(this, ParentActivity::class.java)); return }
+        if (Boot.behind(this)) { startActivity(Intent(this, BabyActivity::class.java)); return }
         draw()
     }
     override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; draw(); Pro.sweep(this) { if (!isFinishing) draw() }; if (BabyService.inst == null && ParentService.inst == null) Update.check(this) { n -> fresh = n; if (!isFinishing) draw() } }

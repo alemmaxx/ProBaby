@@ -73,6 +73,10 @@ class Prefs(c: Context) {
     var babyOn get() = p.getBoolean("babyOn", false); set(v) { p.edit().putBoolean("babyOn", v).commit() }
     /* baby phone: the maker's own autostart page has been opened */
     var autoSeen get() = p.getBoolean("autoSeen", false); set(v) { p.edit().putBoolean("autoSeen", v).apply() }
+    /* restarts of the phone: the last one the baby phone worked in, the last one Android told us about, and what blocked us (1 autostart, 2 opening from the background) */
+    var runBoot get() = p.getInt("runBoot", 0); set(v) { p.edit().putInt("runBoot", v).apply() }
+    var seenBoot get() = p.getInt("seenBoot", 0); set(v) { p.edit().putInt("seenBoot", v).commit() }
+    var why get() = p.getInt("why", 0); set(v) { p.edit().putInt("why", v).apply() }
     var paired get() = p.getBoolean("paired", false); set(v) { p.edit().putBoolean("paired", v).apply() }
     /* which terms were agreed to, and when */
     var terms get() = p.getInt("terms", 0); set(v) { p.edit().putInt("terms", v).apply() }

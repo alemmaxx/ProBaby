@@ -85,7 +85,7 @@ class BabyService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(Notes.ON, n)
         } catch (e: Exception) { again(); return }
-        up = true; prefs.babyOn = true; Boot.guard(this)
+        up = true; prefs.babyOn = true; prefs.runBoot = Boot.count(this); Boot.guard(this)
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
