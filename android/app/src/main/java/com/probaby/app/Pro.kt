@@ -42,6 +42,10 @@ object Pro {
     fun testTrial(c: Context, at: Long) { p(c).edit().clear().putLong("trial", at).commit() }
     private fun dev(c: Context) = p(c).getString("dev", null) ?: Wire.random(12).also { p(c).edit().putString("dev", it).apply() }
 
+    /* this phone, and when it agreed to the terms */
+    private fun yes(c: Context) = Prefs(c).let { JSONObject().put("dev", dev(c)).put("tv", it.terms).put("ta", it.termsAt) }
+    /* agreed again after a change of the terms: the purchase keeps the new date. Tried until it has arrived once */
+    fun again(c: Context) { val at = Prefs(c).termsAt; if (Terms.ok(c) && at > 0 && paid(c) && code(c).isNotEmpty() && p(c).getLong("yes", 0) != at) check(c, code(c)) {} }
     private fun post(path: String, j: JSONObject): JSONObject? = try {
         val h = URL(base + path).openConnection() as HttpURLConnection; h.connectTimeout = 10_000; h.readTimeout = 25_000; h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "application/json")
         h.outputStream.use { it.write(j.toString().toByteArray()) }
@@ -49,13 +53,13 @@ object Pro {
     } catch (e: Exception) { null }
 
     fun buy(c: Context, email: String, done: (String?, String?) -> Unit) { val app = c.applicationContext
-        Thread { val r = post("pb_buy", JSONObject().put("email", email).put("dev", dev(app))); val code = r?.optString("code") ?: ""; val url = r?.optString("url") ?: ""
+        Thread { val r = post("pb_buy", yes(app).put("email", email)); val code = r?.optString("code") ?: ""; val url = r?.optString("url") ?: ""
             if (code.isNotEmpty()) p(app).edit().putString("wait", (waits(app) + code).takeLast(5).joinToString(",")).apply()
             main.post { if (code.isNotEmpty() && url.isNotEmpty()) done(url, null) else done(null, r?.optString("error") ?: "net") } }.start() }
     /* paid, pending, none, full, or net */
     fun check(c: Context, code: String, done: (String) -> Unit) { val app = c.applicationContext
-        Thread { val s = post("pb_check", JSONObject().put("code", code).put("dev", dev(app)))?.optString("status")?.ifEmpty { null } ?: "net"
-            if (s == "paid") p(app).edit().putBoolean("paid", true).putString("code", code.trim().uppercase()).remove("wait").apply()
+        Thread { val s = post("pb_check", yes(app).put("code", code))?.optString("status")?.ifEmpty { null } ?: "net"
+            if (s == "paid") p(app).edit().putBoolean("paid", true).putLong("yes", Prefs(app).termsAt).putString("code", code.trim().uppercase()).remove("wait").apply()
             main.post { done(s) } }.start() }
 }
 

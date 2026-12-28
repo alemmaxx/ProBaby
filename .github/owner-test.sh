@@ -15,5 +15,5 @@ T=$(signup); [ "$T" = null ] && T=$(post signInWithPassword "{\"email\":\"$ME\",
 X=$(link "$T" thief@gmail.com); [ "${#X}" -gt 100 ] || echo "link failed"; H=$(ask "$X"); post delete "{\"idToken\":\"$X\"}" >/dev/null
 # the real owner once registered with a password and joined Google later
 L=$(ask "$(link "$(signup)" $ME)")
-D=$(ask "$(google Kukusan.Legacy@gmail.com)"); Y=$(ask "$(google $ME)"); echo "no login $N, fake $B, other $O, password $P, hijack $H, joined $L, dots $D, owner $Y"; jq -c '{paid,rm,total,promo,n:(.orders|length),first:.orders[0]}' /tmp/o.json
-[ "$N$B$O$P$H$L$D$Y" = 401401403403403200200200 ] && [ "$(jq '.paid>=1 and .rm==.paid*12 and .total>=2 and (.orders|length)==.total and (.orders|all(has("dev")|not))' /tmp/o.json)" = true ] && echo "OWNER OK"
+D=$(ask "$(google Kukusan.Legacy@gmail.com)"); Y=$(ask "$(google $ME)"); echo "no login $N, fake $B, other $O, password $P, hijack $H, joined $L, dots $D, owner $Y"; jq -c '{paid,rm,total,promo,n:(.orders|length),first:.orders[0],agreed:([.orders[]|select(.agreedAt>0)]|length)}' /tmp/o.json
+[ "$N$B$O$P$H$L$D$Y" = 401401403403403200200200 ] && [ "$(jq '.paid>=1 and .rm==.paid*12 and .total>=2 and (.orders|length)==.total and (.orders|all(has("dev")|not)) and (.orders|any(.terms==2 and .agreedAt>1766000000000))' /tmp/o.json)" = true ] && echo "OWNER OK"

@@ -13,7 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 /* Terms and privacy. Read once, before anything on the first page works; asked again only when VERSION goes up (a change that matters). */
 object Terms {
-    const val VERSION = 1; const val DATE = "25.12.2026"; const val MAIL = "alemmaxx1989@gmail.com"
+    const val VERSION = 2; const val DATE = "29.12.2026"; const val MAIL = "alemmaxx1989@gmail.com"
     fun ok(c: Context) = Prefs(c).terms >= VERSION
     class Item(val ms: String, val en: String, val msText: String, val enText: String)
     val use = listOf(
@@ -58,8 +58,8 @@ object Terms {
             "Dihantar terus antara telefon anda dan dikunci. Rakaman disimpan dalam telefon anda sahaja. Kami tidak menyimpan dan tidak boleh melihatnya.",
             "Sent directly between your own phones, locked. Recordings stay on your phones only. We do not store them and cannot see them."),
         Item("Data yang kami simpan", "Data we keep",
-            "Kalau beli Pro: email, Kod Pro, nombor rujukan bayaran dan ID rawak telefon. Untuk guna di luar rumah: nota sambungan yang dikunci. Untuk elak penyalahgunaan: kiraan guna dengan alamat internet yang disamarkan.",
-            "If you buy Pro: email, Pro code, payment reference and a random phone ID. For use away from home: a locked connection note. To stop misuse: a usage count with a masked internet address."),
+            "Kalau beli Pro: email, Kod Pro, nombor rujukan bayaran, ID rawak telefon, dan tarikh anda setuju dengan terma ini. Untuk guna di luar rumah: nota sambungan yang dikunci. Untuk elak penyalahgunaan: kiraan guna dengan alamat internet yang disamarkan.",
+            "If you buy Pro: email, Pro code, payment reference, a random phone ID, and the date you agreed to these terms. For use away from home: a locked connection note. To stop misuse: a usage count with a masked internet address."),
         Item("Kenapa dan siapa", "Why and who",
             "Data diguna untuk bayaran, sambungan, bantuan dan keselamatan app sahaja. Dikongsi hanya dengan penyedia bayaran, penyedia server dan sambungan, atau bila undang-undang perlukan. Kami tidak menjual data. Server mungkin di luar Malaysia.",
             "Data is used only for payment, connection, support and app security. It is shared only with the payment provider, server and connection providers, or when the law requires. We do not sell data. Servers may be outside Malaysia."),
@@ -98,7 +98,7 @@ class TermsActivity : AppCompatActivity() {
             lateinit var next: TextView
             val tick = CheckBox(this).apply { textSize = 15f; setTextColor(C.CREAM); buttonTintList = android.content.res.ColorStateList.valueOf(C.LAMP); minHeight = dp(52); isChecked = ticked }
             next = big(t("Teruskan", "Continue"), C.LAMP, C.NIGHT) { if (Terms.ok(this) || !ticked) return@big
-                p.terms = Terms.VERSION; p.termsAt = System.currentTimeMillis()
+                p.terms = Terms.VERSION; p.termsAt = System.currentTimeMillis(); Pro.again(this)
                 val to = when (intent.getStringExtra("then")) { BabyActivity::class.java.name -> SetupActivity.baby(this); ParentActivity::class.java.name -> ParentActivity::class.java; ProActivity::class.java.name -> ProActivity::class.java; else -> null }
                 if (to != null) startActivity(Intent(this, to)); finish() }
             fun show() { tick.isEnabled = read; tick.alpha = if (read) 1f else .5f; tick.text = if (read) t("Saya dah baca dan setuju", "I have read and agree") else t("Baca sampai habis dulu", "Read to the end first"); next.isEnabled = ticked; next.alpha = if (ticked) 1f else .4f }

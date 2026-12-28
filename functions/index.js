@@ -3,7 +3,7 @@
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 const { randomInt, createHash } = require('node:crypto');
 
@@ -25,6 +25,13 @@ const okPromo = (c) => /^[A-Z0-9]{5,20}$/.test(c);
 const okDev = (d) => /^[A-Za-z0-9_-]{8,40}$/.test(d);
 const out = (res, code, body) => res.status(code).json(body);
 
+// when this phone agreed to the terms, and to which version; kept with the purchase
+function agreed(b) {
+  const v = Number(b?.tv), at = Number(b?.ta), now = Date.now();
+  if (!Number.isInteger(v) || v < 1 || v > 999) return null;
+  return { v, at: Number.isInteger(at) && at > 1766000000000 && at < now + 86400e3 ? at : now, got: now };   // a phone with a wrong clock: our own time
+}
+
 // how many times one internet address did this today
 async function uses(req, what) {
   const day = new Date().toISOString().slice(0, 10);
@@ -33,15 +40,15 @@ async function uses(req, what) {
 }
 
 // Promo codes live only in the database: promos/<CODE> { max: how many phones (10 if left out), active: false = off }.
-async function promo(req, code, dev) {
+async function promo(req, code, dev, yes) {
   if (await uses(req, 'promo') > 20) return 'many';   // no guessing
   return db.runTransaction(async (t) => {
     const r = db.doc(`promos/${code}`), p = (await t.get(r)).data();
     if (!p || p.active === false) return 'none';
     const phones = p.phones || [];
-    if (phones.includes(dev)) return 'paid';
+    if (phones.includes(dev)) { if (yes) t.update(r, new FieldPath('agreed', dev), yes); return 'paid'; }
     if (phones.length >= (Number.isFinite(Number(p.max)) && p.max !== undefined ? Number(p.max) : 10)) return 'full';
-    t.update(r, { phones: [...phones, dev] }); return 'paid';
+    t.update(r, 'phones', [...phones, dev], ...(yes ? [new FieldPath('agreed', dev), yes] : [])); return 'paid';
   });
 }
 
@@ -74,7 +81,8 @@ exports.pb_buy = onRequest({ ...OPT, secrets: [KEY] }, async (req, res) => {
     let bill = await createBill(body);
     if (!bill) { body.delete('enableDuitNowQR'); body.delete('chargeDuitNowQR'); bill = await createBill(body); }   // QR refused: online banking alone still works
     if (!bill) return out(res, 502, { error: 'bill' });
-    await db.doc(`orders/${code}`).set({ email, dev, amount: PRICE, billCode: bill, status: 'pending', phones: [], createdAt: FieldValue.serverTimestamp() });
+    const yes = agreed(req.body);
+    await db.doc(`orders/${code}`).set({ email, dev, ...(yes ? { agreed: { [dev]: yes } } : {}), amount: PRICE, billCode: bill, status: 'pending', phones: [], createdAt: FieldValue.serverTimestamp() });
     return out(res, 200, { code, url: `${TOYYIB}/${bill}` });
   } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
 });
@@ -96,14 +104,15 @@ exports.pb_check = onRequest(OPT, async (req, res) => {
   try {
     if (req.method !== 'POST') return out(res, 405, { error: 'method' });
     const code = String(req.body?.code || '').trim().toUpperCase(), dev = String(req.body?.dev || '');
-    if (okPromo(code) && okDev(dev)) return out(res, 200, { status: await promo(req, code, dev) });
+    const yes = agreed(req.body);
+    if (okPromo(code) && okDev(dev)) return out(res, 200, { status: await promo(req, code, dev, yes) });
     if (!okCode(code) || !okDev(dev)) return out(res, 200, { status: 'none' });
     let status = await settle(code);
     if (status === 'paid') status = await db.runTransaction(async (t) => {
       const r = db.doc(`orders/${code}`), p = (await t.get(r)).data().phones || [];
-      if (p.includes(dev)) return 'paid';
+      if (p.includes(dev)) { if (yes) t.update(r, new FieldPath('agreed', dev), yes); return 'paid'; }
       if (p.length >= PHONES) return 'full';
-      t.update(r, { phones: [...p, dev] }); return 'paid';
+      t.update(r, 'phones', [...p, dev], ...(yes ? [new FieldPath('agreed', dev), yes] : [])); return 'paid';
     });
     return out(res, 200, { status });
   } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
@@ -150,7 +159,7 @@ exports.pb_owner = onRequest({ ...OPT, cors: ['https://procentralizeapp.web.app'
     return out(res, 200, {
       paid: paid.size, rm: paid.docs.reduce((n, d) => n + (Number(d.data().amount) || 0), 0), total: total.data().count,
       promo: promos.docs.reduce((n, d) => n + (d.data().phones || []).length, 0), max: PHONES,
-      orders: list.docs.map((d) => { const o = d.data(); return { code: d.id, email: o.email, amount: o.amount, status: o.status, at: at(o.createdAt), paidAt: at(o.paidAt), phones: (o.phones || []).length }; }) });
+      orders: list.docs.map((d) => { const o = d.data(); return { code: d.id, email: o.email, amount: o.amount, status: o.status, at: at(o.createdAt), paidAt: at(o.paidAt), phones: (o.phones || []).length, agreedAt: o.agreed?.[o.dev]?.at || 0, terms: o.agreed?.[o.dev]?.v || 0 }; }) });
   } catch (e) { console.error(e); return out(res, 500, { error: 'server' }); }
 });
 
