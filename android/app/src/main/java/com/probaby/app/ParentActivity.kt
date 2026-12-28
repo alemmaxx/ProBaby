@@ -92,9 +92,9 @@ class ParentActivity : AppCompatActivity() {
         recBtn = tool(R.drawable.ic_rec, t("Rakam", "Rec"), t("Rakam sekarang", "Record now")) { ready { p -> val v = !p.recNow; p.recNow(v); refresh(); Toast.makeText(this, if (v) t("Merakam…", "Recording…") else t("Disimpan dalam Rakaman", "Saved in Record"), Toast.LENGTH_SHORT).show() } }
         stage.addView(recBtn, FrameLayout.LayoutParams(dp(56), dp(50), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(8), dp(8)) })
         netTx = txt("", 11, C.CREAM).apply { background = box(0x99131A2B.toInt(), 8); setPadding(dp(8), dp(3), dp(8), dp(3)); visibility = View.GONE }
-        stage.addView(netTx, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(8)) })
+        stage.addView(netTx, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         zoomTx = txt("", 14, C.CREAM, true).apply { background = box(0x99131A2B.toInt(), 12); setPadding(dp(10), dp(6), dp(10), dp(6)); visibility = View.GONE; setOnClickListener { zoom(1f, 0.5f, 0.5f) } }
-        stage.addView(zoomTx, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
+        stage.addView(zoomTx, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
         cover = txt("", 16, C.SOFT).apply { gravity = Gravity.CENTER; background = box(C.CARD, 4); setPadding(dp(30), 0, dp(30), 0); setLineSpacing(dp(6).toFloat(), 1f) }
         stage.addView(cover, FrameLayout.LayoutParams(FILL, FILL))
         adder = col().apply { gravity = Gravity.CENTER; background = box(0xFF252B52.toInt(), 22); setPadding(dp(26), dp(10), dp(26), dp(10)); isClickable = true; visibility = View.GONE
@@ -134,7 +134,11 @@ class ParentActivity : AppCompatActivity() {
     /* always the whole picture, the same view as on the baby phone. Bigger: double tap (whole screen) or two fingers */
     private fun fit() { val v = view ?: return; val w = stage.width; val h = stage.height; if (w == 0 || h == 0 || shape <= 0f) return
         var a = w; var b = (w / shape).toInt(); if (b > h) { b = h; a = (h * shape).toInt() }
-        val p = v.layoutParams; if (p.width != a || p.height != b) { p.width = a; p.height = b; v.layoutParams = p } }
+        val p = v.layoutParams; if (p.width != a || p.height != b) { p.width = a; p.height = b; v.layoutParams = p }
+        // no black sides: the page itself shows next to an upright picture, and the buttons stay on the picture
+        val big = full || pip; if (big != dark) { dark = big; stage.background = if (big) box(Color.BLACK, 4) else null }
+        val side = (w - a) / 2f; recBtn.translationX = -side; pipBtn.translationX = -side; netTx.translationX = side; zoomTx.translationX = -side }
+    private var dark: Boolean? = null
     /* only the picture */
     private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old && (it !== warn || hide)) it.visibility = if (hide) View.GONE else View.VISIBLE } }
     private fun zoom(z: Float, x: Float, y: Float) { val k = if (z < 1.06f) 1f else z.coerceAtMost(5f); val h = 0.5f / k; look.zoom = k; look.cx = x.coerceIn(h, 1 - h); look.cy = y.coerceIn(h, 1 - h)
