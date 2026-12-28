@@ -35,7 +35,7 @@ class MainActivity : AppCompatActivity() {
         r.addView(txt("ProBaby", 34, C.CREAM, true).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP))
         r.addView(txt(t("Telefon ini untuk?", "This phone is for?"), 16, C.CREAM).apply { gravity = Gravity.CENTER }, lp(FILL, WRAP, t = dp(6)))
         r.addView(View(this), lp(1, 0, 0.5f))
-        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { agreed(BabyActivity::class.java) { page(BabyActivity::class.java) } }, lp(FILL, WRAP))
+        r.addView(card(R.drawable.ic_baby, t("Bayi", "Baby"), t("Letak di bilik bayi", "Stays in the baby's room"), C.LAMP, C.NIGHT) { agreed(BabyActivity::class.java) { page(SetupActivity.baby(this)) } }, lp(FILL, WRAP))
         r.addView(card(R.drawable.ic_parent, t("Ibu Bapa", "Parent"), t("Bersama anda", "Stays with you"), C.CARD2, C.CREAM) { agreed(ParentActivity::class.java) { page(ParentActivity::class.java) } }, lp(FILL, WRAP, t = dp(14)))
         if (BabyService.inst == null && ParentService.inst == null) fresh?.let { n ->
             lateinit var b: android.widget.TextView

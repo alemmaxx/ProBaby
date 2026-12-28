@@ -58,6 +58,8 @@ class LoopTest {
         // dark page: the screen may go off; touched again it stays on
         fun page(): BabyActivity? { var a: BabyActivity? = null; ins.runOnMainSync { a = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<BabyActivity>().firstOrNull() }; return a }
         assertTrue(page()!!.lit); tap("Malap"); until("screen may go off", 6) { page()?.lit == false }; ins.uiAutomation.performGlobalAction(1); until("screen stays on", 6) { page()?.lit == true }
+        // a switch went off later: the baby page says so
+        Prefs(c).paired = true; sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW ignore"); until("one step left", 10) { Boot.steps(c) == 1 && find(ins.uiAutomation.rootInActiveWindow, "Sediakan telefon · 1 langkah ›") }; shot("3s-line"); sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW allow"); until("line gone", 10) { !find(ins.uiAutomation.rootInActiveWindow, "Sediakan telefon · 1 langkah ›") }; Prefs(c).paired = false
         // sound line: only the opus line changes, once
         val sd = "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=fmtp:96 x=1\r\n"; assertEquals(sd.replace("fec=1", "fec=1;usedtx=1"), Rtc.quietLine(sd)); assertEquals(Rtc.quietLine(sd), Rtc.quietLine(Rtc.quietLine(sd))); assertEquals("x", Rtc.quietLine("x"))
         // night light: off until asked for, then orange and with the camera on the screen side; afterwards everything as before
@@ -319,6 +321,12 @@ class LoopTest {
         until("camera off pressed", 5) { pressText(ins.uiAutomation.rootInActiveWindow, "Putus & matikan kamera") || pressText(ins.uiAutomation.rootInActiveWindow, "PUTUS & MATIKAN KAMERA") }
         until("both off", 10) { ParentService.inst == null && BabyService.inst == null }
         // and with the Stop button of the notification on the baby phone
+        // "Baby" on a phone that is not ready: first the set up page, one switch after the other, then the camera starts
+        sh("dumpsys deviceidle whitelist -${c.packageName}"); sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW ignore"); Thread.sleep(2500); assertEquals(2, Boot.steps(c)); assertEquals(SetupActivity::class.java, SetupActivity.baby(c))
+        go(SetupActivity::class.java); until("set up page", 10) { find(rt(), "Hidupkan (2/3)") }; shot("2s-setup"); assertNull(BabyService.inst); assertFalse(find(rt(), "Teruskan juga"))
+        pressText(rt(), "Hidupkan (2/3)"); Thread.sleep(3000); shot("2t-ask"); sh("dumpsys deviceidle whitelist +${c.packageName}"); Thread.sleep(1000); ins.uiAutomation.performGlobalAction(1)
+        until("the next page opens by itself", 15) { rt()?.packageName?.toString()?.contains("settings") == true }; Thread.sleep(1500); shot("2u-switch"); assertNull(BabyService.inst); sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW allow"); Thread.sleep(1000); ins.uiAutomation.performGlobalAction(1)
+        until("camera starts by itself", 20) { BabyService.inst != null }; assertEquals(0, Boot.steps(c)); assertEquals(BabyActivity::class.java, SetupActivity.baby(c))
         go(BabyActivity::class.java); until("baby on", 15) { BabyService.inst != null }; Thread.sleep(2500); assertTrue(Prefs(c).babyOn); c.startService(Intent(c, BabyService::class.java).setAction("stop")); until("baby off", 8) { BabyService.inst == null }; assertFalse("stopped on purpose stays off", Prefs(c).babyOn)
     }
 }

@@ -97,7 +97,7 @@ class TermsActivity : AppCompatActivity() {
             val tick = CheckBox(this).apply { textSize = 15f; setTextColor(C.CREAM); buttonTintList = android.content.res.ColorStateList.valueOf(C.LAMP); minHeight = dp(52); isChecked = ticked }
             next = big(t("Teruskan", "Continue"), C.LAMP, C.NIGHT) { if (Terms.ok(this) || !ticked) return@big
                 p.terms = Terms.VERSION; p.termsAt = System.currentTimeMillis()
-                val to = when (intent.getStringExtra("then")) { BabyActivity::class.java.name -> BabyActivity::class.java; ParentActivity::class.java.name -> ParentActivity::class.java; ProActivity::class.java.name -> ProActivity::class.java; else -> null }
+                val to = when (intent.getStringExtra("then")) { BabyActivity::class.java.name -> SetupActivity.baby(this); ParentActivity::class.java.name -> ParentActivity::class.java; ProActivity::class.java.name -> ProActivity::class.java; else -> null }
                 if (to != null) startActivity(Intent(this, to)); finish() }
             fun show() { tick.isEnabled = read; tick.alpha = if (read) 1f else .5f; tick.text = if (read) t("Saya dah baca dan setuju", "I have read and agree") else t("Baca sampai habis dulu", "Read to the end first"); next.isEnabled = ticked; next.alpha = if (ticked) 1f else .4f }
             tick.setOnCheckedChangeListener { _, v -> ticked = v; show() }

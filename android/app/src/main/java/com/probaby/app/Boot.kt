@@ -55,7 +55,10 @@ class Boot : BroadcastReceiver() {
             "honor" to listOf("com.hihonor.systemmanager/com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"))
         private fun page() = pages[Build.MANUFACTURER.lowercase()]
         /* something is still to be allowed */
-        fun missing(c: Context) = !allowed(c) || Prefs(c).why > 0 || (page() != null && !Prefs(c).autoSeen)
+        fun missing(c: Context) = !allowed(c) || maker(c)
+        fun maker(c: Context) = Prefs(c).why > 0 || (page() != null && !Prefs(c).autoSeen)
+        /* how many switches are left */
+        fun steps(c: Context) = (if (Stay.risk(c)) 1 else 0) + (if (!allowed(c)) 1 else 0) + (if (maker(c)) 1 else 0)
         fun fix(a: android.app.Activity) {
             val w = Prefs(a).why; android.widget.Toast.makeText(a, if (allowed(a) && w == 2) t("Benarkan semua untuk ProBaby, kemudian kembali", "Allow all for ProBaby, then go back") else t("Hidupkan ProBaby, kemudian kembali", "Switch on ProBaby, then go back"), android.widget.Toast.LENGTH_LONG).show()
             val app = android.net.Uri.parse("package:${a.packageName}")
