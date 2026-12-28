@@ -63,7 +63,7 @@ class ParentActivity : AppCompatActivity() {
     private fun leave() { val s = ParentService.inst; if (s != null && !s.busy) stopService(Intent(this, ParentService::class.java)); goHome() }
     private fun build() {
         val f = FrameLayout(this); val r = col().apply { background = Sky(context, false); setPadding(dp(18), dp(14), dp(18), dp(16)) }
-        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT); top.addView(backArrow { leave() }); status.maxLines = 1; status.ellipsize = android.text.TextUtils.TruncateAt.END; top.addView(status, lp(0, WRAP, 1f)); top.addView(bat, lp(WRAP, WRAP, l = dp(8))); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
+        val top = row(); status = txt("", 19, C.CREAM, true); bat = txt("", 14, C.SOFT).apply { gravity = Gravity.END }; top.addView(backArrow { leave() }); status.maxLines = 1; status.ellipsize = android.text.TextUtils.TruncateAt.END; top.addView(status, lp(0, WRAP, 1f)); top.addView(bat, lp(WRAP, WRAP, l = dp(8))); r.addView(top); cam = txt("", 14, C.CREAM, true).apply { background = tapBox(C.CARD, 12); setPadding(dp(14), dp(9), dp(14), dp(9)); contentDescription = t("Pilih kamera", "Choose camera"); setOnClickListener { camSheet() } }; plan = planChip(); r.addView(row().apply { addView(cam, lp(WRAP, WRAP, r = dp(8))); addView(plan) }, lp(FILL, WRAP, t = dp(8))); old = txt("", 13, C.LAMP).apply { visibility = View.GONE }; r.addView(old)
         warn = txt("", 15, C.ROSE, true).apply { setPadding(0, dp(8), 0, 0); visibility = View.GONE; setOnClickListener { if (Stay.risk(context)) Stay.fix(this@ParentActivity) else Toast.makeText(context, t("Baiki di telefon bayi", "Fix it on the baby phone"), Toast.LENGTH_LONG).show() } }; r.addView(warn, lp(WRAP, WRAP))
         stage = FrameLayout(this).apply { background = box(Color.BLACK, 4) }; r.addView(stage, lp(FILL, 0, 1f, t = dp(12)))
         Rtc.init(this)
@@ -307,7 +307,7 @@ class ParentActivity : AppCompatActivity() {
         look.back += ((if (s.on) s.back / 100f else 0f) - look.back) * 0.15f       // a window behind the baby: the face is opened up
         if (s.speaking) status.text = t("Bercakap…", "Talking…"); status.textSize = if (status.text.length > 20) 14f else 19f
         status.setTextColor(if (s.on && !prefs.quiet) C.MINT else C.LAMP)
-        bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") + (if (s.heat > 0) "  ${s.heat}°C" else "") else ""
+        bat.text = if (s.on && s.babyBat >= 0) t("Bayi", "Baby") + " ${s.babyBat}%" + (if (s.babyCharging) " ⚡" else "") + (if (s.heat > 0) "  ${s.heat}°C" else "") + s.hoursLeft.let { h -> if (h < 0) "" else "\n" + (if (h >= 48) t("~${h / 24} hari lagi", "~${h / 24} days left") else if (h >= 1) t("~$h jam lagi", "~$h h left") else t("<1 jam lagi", "<1 h left")) } else ""
         bat.setTextColor(if (s.heat >= 43 || s.babyBat in 0..20 && !s.babyCharging) C.ROSE else C.SOFT)
         val mine = Update.code(this); val differs = s.on && s.babyVersion != mine
         old.visibility = if (differs) View.VISIBLE else View.GONE

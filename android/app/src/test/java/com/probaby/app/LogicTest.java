@@ -165,6 +165,13 @@ public class LogicTest {
     }
 
     @Test public void paceClimbsBack() {
+        // battery: measured, then judged; a worn one gets a shorter answer by itself
+        long H = 3_600_000L; Fuel f = new Fuel(""); for (int i = 0; i <= 2; i++) f.add(1000 + i * H * 10 / 7, 100 - i, false); assertEquals(-1, f.hours(1000 + 3 * H, 98));
+        for (int i = 3; i <= 20; i++) f.add(1000 + i * H * 10 / 7, 100 - i, false); int d = f.hours(1000 + 20 * H * 10 / 7, 80); assertTrue(d >= 108 && d <= 111);
+        f = new Fuel(f.save()); assertEquals(d, f.hours(1000 + 20 * H * 10 / 7, 80)); long n0 = 1000 + 20 * H * 10 / 7;
+        for (int i = 1; i <= 12; i++) f.add(n0 + i * H / 10, 80 - i, false); int w = f.hours(n0 + 12 * H / 10, 68); assertTrue(w >= 5 && w <= 7);
+        assertTrue(f.hours(n0 + 12 * H / 10 + 5 * H, 68) > w); assertTrue(f.add(n0 + 20 * H, 90, true)); assertTrue(f.hours(n0 + 21 * H, 100) > 0); f.add(n0 + 22 * H, 100, false); f.add(n0 + 23 * H, 60, false); f.add(n0 + 24 * H, 90, false); assertFalse(f.add(n0 + 24 * H + 1, 90, false));
+        assertEquals(-1, new Fuel("rubbish;x").hours(5, 50)); assertEquals(0, new Fuel("0.7;1").hours(5, 2));
         Pace p = new Pace(); long t = 0; for (; t < 4000; t += 500) p.step(t, 180, true); assertEquals(12, p.cap());
         // clear at 540 again, although the line still holds it a little
         long c = t; for (; t < c + 5500; t += 500) p.step(t, 540, true); assertEquals(18, p.cap());

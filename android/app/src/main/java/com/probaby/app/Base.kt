@@ -40,6 +40,9 @@ class Prefs(c: Context) {
     fun cams(): List<Cam> { pair?.let { keep(it) }; return all().mapIndexedNotNull { i, j -> Pair.parse(j.optString("p"))?.let { Cam(it, j.optString("n").ifEmpty { t("Kamera", "Camera") + " ${i + 1}" }, j.optLong("l")) } } }
     /* when this baby phone was last online */
     @Synchronized fun last(id: String, at: Long) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; if (at > o.optLong("l")) { o.put("l", at); save(l) } }
+    /* measured battery fall of this baby phone, see Fuel */
+    fun fuel(id: String): String = all().firstOrNull { idOf(it) == id }?.optString("f") ?: ""
+    @Synchronized fun fuel(id: String, s: String) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; o.put("f", s); save(l) }
     fun last(id: String): Long = all().firstOrNull { idOf(it) == id }?.optLong("l") ?: 0
     /* the phone's own model name, until the parent types a better one */
     @Synchronized fun name(id: String, n: String, typed: Boolean) { val l = all(); val o = l.firstOrNull { idOf(it) == id } ?: return; val x = n.trim().take(24); if (x.isEmpty() || (!typed && o.optBoolean("c")) || (o.optString("n") == x && o.optBoolean("c") == typed)) return; o.put("n", x).put("c", typed); save(l) }

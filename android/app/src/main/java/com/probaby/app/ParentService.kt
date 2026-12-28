@@ -182,10 +182,16 @@ class ParentService : Service() {
         babyFree = j.optBoolean("fr"); babyVersion = j.optInt("v"); if (named != l) { named = l; prefs.pair?.let { prefs.name(it.id, j.optString("nm"), false) } }; recMode = j.optInt("rm"); recGb = j.optInt("gb", 5); recState = j.optString("rs", "OFF"); moving = j.optBoolean("mv"); zone = j.optString("z")
         if (j.optBoolean("cry") && !prefs.quiet) ring(Alarm.CRY)
         if (!micOk) ring(Alarm.MIC)
+        gauge()
         if (babyBat in 0..20 && !babyCharging) ring(Alarm.BATTERY)
         onChange?.invoke()
     }
 
+    /* how long the baby phone's battery will last, measured here from what it already tells us */
+    private var fuel: Fuel? = null; private var fuelAt = 0L; var hoursLeft = -1; private set
+    private fun gauge() { val id = cur; if (id == "" || babyBat < 0) return; val e = SystemClock.elapsedRealtime(); if (fuel != null && e - fuelAt < 5_000) return; fuelAt = e
+        val f = fuel ?: Fuel(prefs.fuel(id)).also { fuel = it }; val now = System.currentTimeMillis()
+        if (f.add(now, babyBat, babyCharging)) prefs.fuel(id, f.save()); hoursLeft = if (babyCharging) -1 else f.hours(now, babyBat) }
     @Volatile private var cur = ""       // the saved choice may already be another camera
     private fun mark() = prefs.last(cur, System.currentTimeMillis())
     /* the page is open: the baby phone then reports 3 times a second, otherwise once in 2 seconds */

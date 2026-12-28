@@ -179,6 +179,9 @@ class LoopTest {
         tap("Tamat"); until("unlocked", 5) { !ParentService.inst!!.talking }
         // the whole picture, nothing cut off
         act()!!.let { a -> val v = a.view!!; val st = v.parent as android.view.View; android.util.Log.i("pb", "picture ${v.width}x${v.height} in ${st.width}x${st.height}, shape ${a.shape}"); assertTrue(a.shape > 0f && v.height <= st.height && v.width <= st.width && Math.abs(v.width / v.height.toFloat() - a.shape) < 0.02f) }
+        // battery: with a measured fall of 0.7 % an hour, 80 % lasts about 4 days
+        ui { ParentService::class.java.getDeclaredField("fuel").apply { isAccessible = true }.set(ParentService.inst, Fuel("0.7;" + System.currentTimeMillis())) }
+        sh("dumpsys battery unplug"); sh("dumpsys battery set level 80"); until("days left", 20) { ParentService.inst!!.hoursLeft in 100..115 }; Thread.sleep(1500); shot("13a-battery"); sh("dumpsys battery reset"); until("charging: no answer needed", 20) { ParentService.inst!!.hoursLeft == -1 }
         // tap on the picture: a square here, focus on the baby phone
         val foc0 = Light.focused; sh("input tap 540 1000"); Thread.sleep(700); shot("13d-focus"); until("focus on the baby phone", 6) { Light.focused > foc0 && Light.at != null }; android.util.Log.i("pb", "focus " + Light.at!!.joinToString()); assertTrue(Light.at!!.all { it in 0.2f..0.8f })
         ui { ParentService.inst!!.autoFocus() }; until("auto focus", 5) { Light.at == null }
