@@ -74,7 +74,7 @@ boots() {
   G=$(adb logcat -d | grep -c "baby: slept"); L=$(adb shell netstat -ltn 2>/dev/null | grep -c 47815); echo "frozen: noticed $G, listening $L"
   # the app is closed by the phone: it opens again by itself
   adb shell kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 8; adb shell am broadcast -n $P/.Boot -a com.probaby.app.GUARD >/dev/null; sleep 25; N=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); S3=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S4=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); echo "closed: service $N, recording $S3 -> $S4"
-  adb exec-out screencap -p > shots/closed.png; adb logcat -d | grep -E "AndroidRuntime|ANR in|pbfar" | tail -40 > shots/guardlog.txt
+  adb exec-out screencap -p > shots/closed.png; adb logcat -d | grep -E "AndroidRuntime|ANR in|pbfar|WakeActivity|BabyService|Background activity" | tail -40 > shots/guardlog.txt
   [ "$G" -gt 0 ] && [ "$L" -gt 0 ] && [ "$N" -gt 0 ] && [ "$S4" -gt "$S3" ] && [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
 }
 boots 2>&1 | tee shots/boot.txt
