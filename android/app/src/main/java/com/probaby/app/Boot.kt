@@ -24,7 +24,7 @@ class Boot : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action == GUARD) { val p = Prefs(c); if (!p.babyOn) return; guard(c); val s = BabyService.inst; if (s != null) s.nudge() else if (p.paired && allowed(c)) resume(c); return }
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.intent.action.QUICKBOOT_POWERON")) return
-        val p = Prefs(c); if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) { p.seenBoot = count(c); if (p.why == 1) p.why = 0 }
+        val p = Prefs(c); if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) { p.seenBoot = count(c); if (p.why == 1) p.why = 0; if (p.babyOn) guard(c, 70_000) }      // some phones are not ready yet: once more after a minute, then every 10
         if (p.babyOn && p.paired && BabyService.inst == null) resume(c)
     }
     companion object {
@@ -37,7 +37,7 @@ class Boot : BroadcastReceiver() {
         /* Some phones put an app to sleep although it asked to stay awake. An alarm every 10 minutes wakes the baby phone again */
         const val GUARD = "com.probaby.app.GUARD"
         private fun bell(c: Context) = android.app.PendingIntent.getBroadcast(c, 8, Intent(c, Boot::class.java).setAction(GUARD), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
-        fun guard(c: Context) { try { c.getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 600_000, bell(c)) } catch (e: Exception) {} }
+        fun guard(c: Context, ms: Long = 600_000) { try { c.getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, bell(c)) } catch (e: Exception) {} }
         fun unguard(c: Context) { try { c.getSystemService(android.app.AlarmManager::class.java).cancel(bell(c)) } catch (e: Exception) {} }
         fun allowed(c: Context) = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(c)
         /* Android gives camera and microphone only to an app that is on the screen, so open the baby page. Not allowed, or it did not help: ask for one tap */
@@ -57,7 +57,7 @@ class Boot : BroadcastReceiver() {
         /* something is still to be allowed */
         fun missing(c: Context) = !allowed(c) || Prefs(c).why > 0 || (page() != null && !Prefs(c).autoSeen)
         fun fix(a: android.app.Activity) {
-            val w = Prefs(a).why; android.widget.Toast.makeText(a, if (allowed(a) && w == 2) t("Benarkan \"Background pop-up\" dan \"Lock screen\"", "Allow \"Background pop-up\" and \"Lock screen\"") else t("Hidupkan ProBaby, kemudian kembali", "Switch on ProBaby, then go back"), android.widget.Toast.LENGTH_LONG).show()
+            val w = Prefs(a).why; android.widget.Toast.makeText(a, if (allowed(a) && w == 2) t("Benarkan semua untuk ProBaby, kemudian kembali", "Allow all for ProBaby, then go back") else t("Hidupkan ProBaby, kemudian kembali", "Switch on ProBaby, then go back"), android.widget.Toast.LENGTH_LONG).show()
             val app = android.net.Uri.parse("package:${a.packageName}")
             if (!allowed(a)) { try { a.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app)) } catch (e: Exception) {}; return }
             Prefs(a).autoSeen = true; Prefs(a).why = 0

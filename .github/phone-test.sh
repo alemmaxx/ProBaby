@@ -75,10 +75,13 @@ boots() {
   # the app is closed by the phone: it opens again by itself
   adb shell kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 8; adb shell am broadcast -n $P/.Boot -a com.probaby.app.GUARD >/dev/null; sleep 25; N=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); S3=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); sleep 10; S4=$(adb shell "cat $D/files/clips/* | wc -c" | tr -d '\r'); echo "closed: service $N, recording $S3 -> $S4"
   adb exec-out screencap -p > shots/closed.png; adb logcat -d | grep -E "AndroidRuntime|ANR in|pbfar|WakeActivity|BabyService|Background activity" | tail -40 > shots/guardlog.txt
+  # nothing came up right after the restart: the second try does it
+  adb shell am force-stop $P; adb shell appops set $P SYSTEM_ALERT_WINDOW ignore; adb shell am broadcast --include-stopped-packages -n $P/.Boot -a android.intent.action.BOOT_COMPLETED >/dev/null; sleep 5; Z0=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); adb shell appops set $P SYSTEM_ALERT_WINDOW allow
+  for i in $(seq 1 24); do adb shell dumpsys activity services $P | grep -q "ServiceRecord.*BabyService" && break; sleep 5; done; sleep 5; Z=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); echo "second try: before $Z0, after $Z ($((i * 5)) s)"
   # the phone blocked the start after a restart: opening the app is enough, and it says what to allow
   adb shell am force-stop $P; adb shell "sed -i -e 's/name=.runBoot. value=.[0-9]*./name=\"runBoot\" value=\"99\"/' -e 's/name=.seenBoot. value=.[0-9]*./name=\"seenBoot\" value=\"1\"/' $D/shared_prefs/pb.xml"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 15
   adb exec-out screencap -p > shots/blocked.png; X=$(adb shell cat $D/shared_prefs/pb.xml | grep -c 'name="why" value="1"'); Y=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); echo "blocked: known $X, running $Y"
-  [ "$X" -gt 0 ] && [ "$Y" -gt 0 ] && [ "$G" -gt 0 ] && [ "$L" -gt 0 ] && [ "$N" -gt 0 ] && [ "$S4" -gt "$S3" ] && [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
+  [ "$Z" -gt 0 ] && [ "$X" -gt 0 ] && [ "$Y" -gt 0 ] && [ "$G" -gt 0 ] && [ "$L" -gt 0 ] && [ "$N" -gt 0 ] && [ "$S4" -gt "$S3" ] && [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
 }
 boots 2>&1 | tee shots/boot.txt
 grep -q "^BOOT OK" shots/boot.txt && grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt
