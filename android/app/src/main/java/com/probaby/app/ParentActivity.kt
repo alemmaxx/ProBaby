@@ -138,13 +138,16 @@ class ParentActivity : AppCompatActivity() {
         var a = w; var b = (w / shape).toInt(); if (b > h) { b = h; a = (h * shape).toInt() }
         val p = v.layoutParams; if (p.width != a || p.height != b) { p.width = a; p.height = b; v.layoutParams = p }
         // no black sides: the page itself shows next to an upright picture, and the buttons stay on the picture
-        val big = full || pip; if (big != dark) { dark = big; stage.background = if (big) box(Color.BLACK, 4) else null }
+        val big = full || pip; if (big != dark) { dark = big; stage.background = if (big) box(Color.BLACK, 0) else null }
         val side = (w - a) / 2f; recBtn.translationX = -side; pipBtn.translationX = -side; fullBtn.translationX = -side; netTx.translationX = side; zoomTx.translationX = -side }
     private var dark: Boolean? = null
     /* only the picture */
     private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old && (it !== warn || hide)) it.visibility = if (hide) View.GONE else View.VISIBLE } }
     /* the picture over the whole phone: no bars, no edges; a wide picture turns the phone's screen on its side */
-    private fun screen(on: Boolean) { whole(on); edges(on); (fullBtn.getChildAt(1) as TextView).text = if (on) t("Keluar", "Exit") else t("Penuh", "Full")
+    private fun screen(on: Boolean) { whole(on); edges(on)
+        // also over the strip next to the front camera
+        window.decorView.setOnApplyWindowInsetsListener { v, i -> @Suppress("DEPRECATION") v.onApplyWindowInsets(if (full && !pip) i.consumeSystemWindowInsets().let { if (Build.VERSION.SDK_INT >= 28) it.consumeDisplayCutout() else it } else i) }; window.decorView.requestApplyInsets()
+        (fullBtn.getChildAt(1) as TextView).text = if (on) t("Keluar", "Exit") else t("Penuh", "Full")
         val w = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView); w.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val all = androidx.core.view.WindowInsetsCompat.Type.systemBars(); if (on) w.hide(all) else w.show(all)
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT }
