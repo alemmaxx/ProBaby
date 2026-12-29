@@ -1,0 +1,155 @@
+--------- beginning of main
+12-29 14:24:42.756  5640  5640 I pbfar   : parent: try 1
+12-29 14:24:45.286  5640  5640 I pbfar   : parent: note left
+12-29 14:24:45.290  5640  5640 I pbfar   : baby: note found
+12-29 14:24:45.333  5640  5824 I pbfar   : ice CHECKING
+12-29 14:24:45.349  5640  5640 I pbfar   : parent: note arrived
+12-29 14:24:45.353  5640  5640 I pbfar   : parent: reply
+12-29 14:24:45.357  5640  5824 I pbfar   : ice CONNECTED
+12-29 14:24:45.365  5640  5829 I pbfar   : ice CHECKING
+12-29 14:24:45.674  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:24:45.674  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:25:14.250  5640  5667 I pbfar   : closed page: 5 messages, 48 sound packets in 10 s
+12-29 14:25:22.937  5640  5829 I pbfar   : ice CLOSED
+12-29 14:25:23.011  5640  5824 I pbfar   : ice DISCONNECTED
+12-29 14:25:23.068  5640  5824 I pbfar   : ice CLOSED
+12-29 14:25:23.911  5640  5640 I pbfar   : parent: try 1
+12-29 14:25:26.427  5640  5640 I pbfar   : parent: note left
+12-29 14:25:26.431  5640  5640 I pbfar   : baby: note found
+12-29 14:25:26.462  5640  5824 I pbfar   : ice CHECKING
+12-29 14:25:26.484  5640  5640 I pbfar   : parent: note arrived
+12-29 14:25:26.490  5640  5640 I pbfar   : parent: reply
+12-29 14:25:26.496  5640  5824 I pbfar   : ice CONNECTED
+12-29 14:25:26.521  5640  5829 I pbfar   : ice CHECKING
+12-29 14:25:26.525  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:25:26.525  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:25:26.725  5640  5667 I pbfar   : left home: back after 3 s
+12-29 14:25:33.807  5640  5829 I pbfar   : ice CLOSED
+12-29 14:25:33.845  5640  5824 I pbfar   : ice DISCONNECTED
+12-29 14:25:33.857  5640  5824 I pbfar   : ice CLOSED
+12-29 14:26:09.444  5640  5640 I pbfar   : parent: try 1
+12-29 14:26:11.971  5640  5640 I pbfar   : parent: note left
+12-29 14:26:12.002  5640  5640 I pbfar   : parent: note arrived
+12-29 14:26:18.151  5640  5640 I pbfar   : baby: note found
+12-29 14:26:18.182  5640  5824 I pbfar   : ice CHECKING
+12-29 14:26:18.195  5640  5640 I pbfar   : parent: reply
+12-29 14:26:18.202  5640  5824 I pbfar   : ice CONNECTED
+12-29 14:26:18.221  5640  5829 I pbfar   : ice CHECKING
+12-29 14:26:18.223  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:26:18.223  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:26:18.223  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:26:18.450  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:26:19.441  5640  5829 I pbfar   : ice CLOSED
+12-29 14:26:19.500  5640  5824 I pbfar   : ice DISCONNECTED
+12-29 14:26:19.531  5640  5824 I pbfar   : ice CLOSED
+12-29 14:26:54.518  5640  5640 I pbfar   : parent: try 1
+12-29 14:26:57.081  5640  5640 I pbfar   : parent: note left
+12-29 14:26:57.126  5640  5640 I pbfar   : parent: note arrived
+12-29 14:27:07.480  5640  5829 I pbfar   : ice CLOSED
+12-29 14:27:25.104  5640  5667 I pb      : sizes 245177 light 208679
+12-29 14:27:59.964  5640  5667 I pb      : picture 642x1142 in 980x1142, shape 0.5625
+12-29 14:28:08.903  5640  5667 I pb      : focus 0.5, 0.47285464
+12-29 14:28:09.106  5640  5667 I pb      : video 720p 7 fps none
+12-29 14:29:18.906  5640  5667 I pbfar   : full: FrameLayout y0 h2340 pad0 top0; LinearLayout y0 h2340 pad0 top0; FrameLayout y0 h2340 pad0 top0; ContentFrameLayout y0 h2340 pad0 top0; FitWindowsLinearLayout y0 h2340 pad0 top0; FrameLayout y0 h2340 pad0 top0; LinearLayout y0 h2340 pad0 top0; DecorView y0 h2340 pad0 top0; cut 1 WindowInsets{
+12-29 14:29:18.906  5640  5667 I pbfar   :     statusBars=Insets{left=0, top=0, right=0, bottom=0} max=Insets{left=0, top=136, right=0, bottom=0} vis=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     navigationBars=Insets{left=0, top=0, right=0, bottom=0} max=Insets{left=0, top=0, right=0, bottom=66} vis=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     captionBar=null max=null vis=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     ime=Insets{left=0, top=0, right=0, bottom=0} max=null vis=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     systemGestures=Insets{left=82, top=169, right=82, bottom=88} max=Insets{left=82, top=169, right=82, bottom=88} vis=true
+12-29 14:29:18.906  5640  5667 I pbfar   :     mandatorySystemGestures=Insets{left=0, top=169, right=0, bottom=88} max=Insets{left=0, top=169, right=0, bottom=88} vis=true
+12-29 14:29:18.906  5640  5667 I pbfar   :     tappableElement=Insets{left=0, top=136, right=0, bottom=0} max=Insets{left=0, top=136, right=0, bottom=0} vis=true
+12-29 14:29:18.906  5640  5667 I pbfar   :     displayCutout=Insets{left=0, top=136, right=0, bottom=0} max=Insets{left=0, top=136, right=0, bottom=0} vis=true
+12-29 14:29:18.906  5640  5667 I pbfar   :     windowDecor=null max=null vis=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     systemOverlays=null max=null vis=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     cutout=DisplayCutout{insets=Rect(0, 136 - 0, 0) waterfall=Insets{left=0, top=0, right=0, bottom=0} boundingRect={Bounds=[Rect(0, 0 - 0, 0), Rect(0, 0 - 136, 136), Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0)]} cutoutPathParserInfo={CutoutPathParserInfo{displayWidth=1080 displayHeight=2340 physicalDisplayWidth=1080 physicalDisplayHeight=2340 density={2.75} cutoutSpec={M 41,77 a 40,40 0 1 0 80,0 40,40 0 1 0 -80,0 Z @left} rotation={0} scale={1.0} physicalPixelDisplaySizeRatio={1.0}}}}
+12-29 14:29:18.906  5640  5667 I pbfar   :     roundedCorners=RoundedCorners{[RoundedCorner{position=TopLeft, radius=0, center=Point(0, 0)}, RoundedCorner{position=TopRight, radius=0, center=Point(0, 0)}, RoundedCorner{position=BottomRight, radius=0, center=Point(0, 0)}, RoundedCorner{position=BottomLeft, radius=0, center=Point(0, 0)}]}
+12-29 14:29:18.906  5640  5667 I pbfar   :     privacyIndicatorBounds=PrivacyIndicatorBounds {static bounds=Rect(816, 0 - 1042, 136) rotation=0}
+12-29 14:29:18.906  5640  5667 I pbfar   :     displayShape=DisplayShape{ spec=-1084927657 displayWidth=1080 displayHeight=2340 physicalPixelDisplaySizeRatio=1.0 rotation=0 offsetX=0 offsetY=0 scale=1.0}
+12-29 14:29:18.906  5640  5667 I pbfar   :     suppressScrimTypes=navigationBars
+12-29 14:29:18.906  5640  5667 I pbfar   :     compatInsetsTypes=statusBars navigationBars captionBar displayCutout systemOverlays
+12-29 14:29:18.906  5640  5667 I pbfar   :     compatIgnoreVisibility=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     systemWindowInsetsConsumed=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     stableInsetsConsumed=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     displayCutoutConsumed=false
+12-29 14:29:18.906  5640  5667 I pbfar   :     }
+12-29 14:30:49.858  5640  5640 I pbfar   : parent: try 1
+12-29 14:30:52.368  5640  5640 I pbfar   : parent: note left
+12-29 14:30:52.371  5640  5640 I pbfar   : baby: note found
+12-29 14:30:52.406  5640  5824 I pbfar   : ice CHECKING
+12-29 14:30:52.413  5640  5640 I pbfar   : parent: note arrived
+12-29 14:30:52.480  5640  5640 I pbfar   : parent: reply
+12-29 14:30:52.515  5640  5824 I pbfar   : ice CONNECTED
+12-29 14:30:52.557  5640  5829 I pbfar   : ice CHECKING
+12-29 14:30:52.558  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:30:52.559  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:30:52.559  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:30:52.740  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:31:15.565  5640  5829 I pbfar   : ice CLOSED
+12-29 14:31:15.899  5640  5824 I pbfar   : ice DISCONNECTED
+12-29 14:31:16.480  5640  5824 I pbfar   : ice CLOSED
+12-29 14:31:21.315  5640  5640 I pbfar   : parent: try 1
+12-29 14:31:23.841  5640  5640 I pbfar   : parent: note left
+12-29 14:31:23.844  5640  5640 I pbfar   : baby: note found
+12-29 14:31:23.871  5640  5824 I pbfar   : ice CHECKING
+12-29 14:31:23.878  5640  5640 I pbfar   : parent: note arrived
+12-29 14:31:23.892  5640  5640 I pbfar   : parent: reply
+12-29 14:31:23.899  5640  5824 I pbfar   : ice CONNECTED
+12-29 14:31:23.920  5640  5829 I pbfar   : ice CHECKING
+12-29 14:31:23.921  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:31:23.921  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:31:23.921  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:31:23.970  5640  5667 I pbfar   : again after 4413 ms
+12-29 14:31:24.151  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:31:45.699  5640  5824 I pbfar   : ice CLOSED
+12-29 14:31:45.789  5640  5829 I pbfar   : ice DISCONNECTED
+12-29 14:31:45.806  5640  5829 I pbfar   : ice CLOSED
+12-29 14:31:45.937  5640  5640 I pbfar   : parent: try 1
+12-29 14:31:48.471  5640  5640 I pbfar   : parent: note left
+12-29 14:31:48.493  5640  5640 I pbfar   : parent: note arrived
+12-29 14:32:10.940  5640  5829 I pbfar   : ice CLOSED
+12-29 14:32:13.946  5640  5640 I pbfar   : parent: try 2
+12-29 14:32:16.473  5640  5640 I pbfar   : parent: note left
+12-29 14:32:16.497  5640  5640 I pbfar   : parent: note arrived
+12-29 14:32:38.950  5640  5829 I pbfar   : ice CLOSED
+12-29 14:32:41.956  5640  5640 I pbfar   : parent: try 3
+12-29 14:32:44.474  5640  5640 I pbfar   : parent: note left
+12-29 14:32:44.494  5640  5640 I pbfar   : parent: note arrived
+12-29 14:33:06.968  5640  5829 I pbfar   : ice CLOSED
+12-29 14:33:11.972  5640  5640 I pbfar   : parent: try 4
+12-29 14:33:14.488  5640  5640 I pbfar   : parent: note left
+12-29 14:33:14.511  5640  5640 I pbfar   : parent: note arrived
+12-29 14:33:37.388  5640  5640 I pbfar   : baby: note found
+12-29 14:33:37.459  5640  5829 I pbfar   : ice CLOSED
+12-29 14:33:37.553  5640  5640 I pbfar   : parent: baby phone is back
+12-29 14:33:38.371  5640  5824 I pbfar   : ice CHECKING
+12-29 14:33:38.455  5640  5640 I pbfar   : parent: try 1
+12-29 14:33:38.758  5640  5640 I pbfar   : baby: note found
+12-29 14:33:38.802  5640  5640 I pbfar   : parent: baby phone is back
+12-29 14:33:38.817  5640  5824 I pbfar   : ice CHECKING
+12-29 14:33:41.105  5640  5640 I pbfar   : parent: note left
+12-29 14:33:41.117  5640  5640 I pbfar   : baby: note found
+12-29 14:33:41.139  5640  5824 I pbfar   : ice CHECKING
+12-29 14:33:41.176  5640  5640 I pbfar   : parent: reply
+12-29 14:33:41.213  5640  5824 I pbfar   : ice CONNECTED
+12-29 14:33:41.485  5640  5829 I pbfar   : ice CHECKING
+12-29 14:33:41.487  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:33:41.489  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:33:41.490  5640  5829 I pbfar   : ice CONNECTED
+12-29 14:33:41.531  5640  5640 I pbfar   : parent: note arrived
+12-29 14:33:41.572  5640  5829 I pbfar   : ice COMPLETED
+12-29 14:33:41.627  5640  5667 I pbfar   : returned after 5072 ms
+12-29 14:33:47.763  5640  5829 I pbfar   : ice CLOSED
+12-29 14:33:47.907  5640  5824 I pbfar   : ice DISCONNECTED
+12-29 14:33:48.370  5640  5824 I pbfar   : ice CLOSED
+12-29 14:33:52.302  5640  5824 I pbfar   : ice CLOSED
+12-29 14:33:52.306  5640  5824 I pbfar   : ice CLOSED
+12-29 14:33:56.973  5640  5640 I pbfar   : parent: try 1
+12-29 14:33:59.490  5640  5640 I pbfar   : parent: note left
+12-29 14:33:59.514  5640  5640 I pbfar   : parent: note arrived
+12-29 14:34:08.943  5640  5829 I pbfar   : ice CLOSED
+12-29 14:34:09.884  5640  5640 I pbfar   : baby: note found
+12-29 14:34:10.741  5640  5824 I pbfar   : ice CHECKING
+12-29 14:34:11.595  5640  5640 I pbfar   : baby: note found
+12-29 14:34:11.672  5640  5824 I pbfar   : ice CHECKING
+12-29 14:34:21.126  5640  5824 I pbfar   : ice CLOSED
+12-29 14:34:21.177  5640  5824 I pbfar   : ice CLOSED
