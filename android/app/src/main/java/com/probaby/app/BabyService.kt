@@ -228,7 +228,7 @@ class BabyService : Service() {
 
     /* the phone had put us to sleep: take the lock again, and open the lines anew so the parent phone can come back at once */
     private var tickAt = 0L
-    private fun slept(ms: Long) { android.util.Log.i("pbfar", "baby: slept ${ms / 1000} s"); log.next = 3; if (ms > 900_000 && !prefs.napped) { prefs.napped = true; Boot.guard(this) }; awake.renew(); val now = SystemClock.elapsedRealtime(); lastPcm = now; lastReal = now; Meet.fresh(); if (calls.isEmpty()) meeting(); serve() }
+    private fun slept(ms: Long) { android.util.Log.i("pbfar", "baby: slept ${ms / 1000} s"); log.next = 3; if (ms > 900_000) prefs.sleepOff = false; if (ms > 900_000 && !prefs.napped) { prefs.napped = true; Boot.guard(this) }; awake.renew(); val now = SystemClock.elapsedRealtime(); lastPcm = now; lastReal = now; Meet.fresh(); if (calls.isEmpty()) meeting(); serve() }
     /* the 10 minute alarm */
     fun nudge() { awake.renew(); main.removeCallbacks(tick); main.post(tick) }
     /* alive message + loudness + battery, 3 times a second */

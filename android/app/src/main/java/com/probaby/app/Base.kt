@@ -75,6 +75,8 @@ class Prefs(c: Context) {
     /* baby phone: switched on and not stopped. After a restart of the phone it goes on by itself */
     var babyOn get() = p.getBoolean("babyOn", false); set(v) { p.edit().putBoolean("babyOn", v).commit() }
     /* baby phone: the maker's own autostart page has been opened */
+    /* Vivo: the owner said "Sleep standby optimisation" is off */
+    var sleepOff get() = p.getBoolean("sleepOff", false); set(v) { p.edit().putBoolean("sleepOff", v).apply() }
     var autoSeen get() = p.getBoolean("autoSeen", false); set(v) { p.edit().putBoolean("autoSeen", v).apply() }
     /* restarts of the phone: the last one the baby phone worked in, the last one Android told us about, and what blocked us (1 autostart, 2 opening from the background) */
     var runBoot get() = p.getInt("runBoot", 0); set(v) { p.edit().putInt("runBoot", v).apply() }

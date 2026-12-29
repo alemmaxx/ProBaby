@@ -336,6 +336,12 @@ class LoopTest {
         until("the next page opens by itself", 15) { rt()?.packageName?.toString()?.contains("settings") == true }; Thread.sleep(1500); shot("2u-switch"); assertNull(BabyService.inst); sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW allow"); Thread.sleep(1000); ins.uiAutomation.performGlobalAction(1)
         until("camera starts by itself", 20) { BabyService.inst != null }; assertEquals(0, Boot.steps(c)); assertEquals(BabyActivity::class.java, SetupActivity.baby(c))
         go(BabyActivity::class.java); until("baby on", 15) { BabyService.inst != null }; Thread.sleep(2500); assertTrue(Prefs(c).babyOn); c.startService(Intent(c, BabyService::class.java).setAction("stop")); until("baby off", 8) { BabyService.inst == null }; assertFalse("stopped on purpose stays off", Prefs(c).babyOn)
+        // Vivo only: one more step, done when the owner says the switch is off
+        assertFalse(Boot.sleeper(c)); Boot.brand = "vivo"; Prefs(c).autoSeen = true; assertEquals(1, Boot.steps(c)); assertEquals(SetupActivity::class.java, SetupActivity.baby(c)); go(SetupActivity::class.java); until("vivo step", 10) { find(rt(), "Jangan bekukan app") }; shot("2v-vivo")
+        pressText(rt(), "Hidupkan (4/4)"); until("vivo words", 10) { find(rt(), "Matikan satu suis") }; shot("2w-vivo"); assertNull(BabyService.inst)
+        until("open settings", 5) { pressText(rt(), "Buka tetapan") || pressText(rt(), "BUKA TETAPAN") }; until("in settings", 15) { rt()?.packageName?.toString()?.contains("settings") == true }; Thread.sleep(1500); ins.uiAutomation.performGlobalAction(1); until("words still there", 10) { find(rt(), "Matikan satu suis") }
+        until("it is off", 5) { pressText(rt(), "Dah Off") || pressText(rt(), "DAH OFF") }; until("vivo camera starts", 20) { BabyService.inst != null }; assertEquals(0, Boot.steps(c)); Boot.brand = "google"
+        Thread.sleep(2000); c.startService(Intent(c, BabyService::class.java).setAction("stop")); until("vivo off", 8) { BabyService.inst == null }
     }
 }
 object LogicTone { fun cry(): ShortArray { var ph = 0.0; return ShortArray(48000 * 5) { val t = it / 48000.0; ph += 2 * Math.PI * 420 * (1 + 0.1 * Math.sin(5.6 * t)) / 48000; var v = 0.0; for (h in 1..6) v += Math.sin(ph * h) / h; (if (t % 1.5 < 1.0) 3500 * v else 0.0).toInt().toShort() } } }

@@ -22,7 +22,13 @@ class SetupActivity : AppCompatActivity() {
         add(Step(t("Jalan sepanjang malam", "Runs all night"), { !Stay.risk(this@SetupActivity) }) { Stay.fix(this@SetupActivity) })
         add(Step(t("Hidup semula sendiri", "Restarts by itself"), { Boot.allowed(this@SetupActivity) }) { Boot.fix(this@SetupActivity) })
         if (Boot.maker(this@SetupActivity)) add(Step("Autostart", { !Boot.maker(this@SetupActivity) }) { Boot.fix(this@SetupActivity) })
+        if (Boot.sleeper(this@SetupActivity)) add(Step(t("Jangan bekukan app", "Don't freeze the app"), { !Boot.sleeper(this@SetupActivity) }) { sleep() })
     } }
+    /* stays open behind the settings, so the words are there again on the way back */
+    private fun sleep() { val d = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert).setTitle(t("Matikan satu suis", "Turn off one switch"))
+            .setMessage("Settings › Battery › Power saving management\n\nSleep standby optimisation → Off").setPositiveButton(t("Dah Off", "It's off")) { _, _ -> Prefs(this).sleepOff = true; draw(); next() }
+            .setNeutralButton(t("Buka tetapan", "Open settings"), null).show()
+        d.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener { Boot.power(this) } }
     override fun onCreate(b: Bundle?) { super.onCreate(b); Lang.en = Prefs(this).en; tried.addAll(b?.getIntegerArrayList("tried") ?: emptyList()) }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putIntegerArrayList("tried", ArrayList(tried)) }
     private fun next() { val i = steps.indexOfFirst { !it.ok() }; if (i < 0) { done(); return }; at = i; tried.add(i); Stay.again(); steps[i].open() }
