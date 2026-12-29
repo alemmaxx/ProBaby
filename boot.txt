@@ -1,0 +1,11 @@
+before: 1
+waited 1
+screen mWakefulness=Asleep
+after restart: service 1, recording 1749909 -> 2133252, listening 1
+wake-up clock kind: 2
+guard set: 2
+frozen: noticed 1, listening 1
+closed: service 1, recording 1416204 -> 1806788
+second try: before 0, after 1 (75 s)
+blocked: known 1, running 1
+BOOT OK

@@ -1,0 +1,15 @@
+  mWakefulness=Dozing
+  mStayOn=false
+  mScreenOffTimeoutSetting=15000
+  PARTIAL_WAKE_LOCK              '*telephony-radio*' ACQ=-4s0ms (uid=1001 pid=877 ws=WorkSource{1001 com.android.phone})
+  PARTIAL_WAKE_LOCK              '*job*/com.google.android.providers.media.module/com.android.providers.media.MediaService#-300' ACQ=-1m4s57ms LONG (uid=1000 pid=512 ws=WorkSource{10178 com.google.android.providers.media.module})
+  PARTIAL_WAKE_LOCK              '*gms_scheduler*/com.google.android.gms/.phenotype.service.sync.PhenotypeConfigurator' ACQ=-55s64ms (uid=10128 pid=1094 ws=WorkSource{10128 com.google.android.gms chains=WorkChain{(10128, scheduler)}})
+  PARTIAL_WAKE_LOCK              '*job*/com.google.android.partnersetup/.PhenotypeJobService#1' ACQ=-50s446ms (uid=1000 pid=512 ws=WorkSource{10127 com.google.android.partnersetup})
+  PARTIAL_WAKE_LOCK              'probaby:on' ACQ=-46s820ms (uid=10192 pid=3522)
+  PARTIAL_WAKE_LOCK              'AudioIn' ACQ=-45s974ms (uid=1041 ws=WorkSource{10192})
+  PARTIAL_WAKE_LOCK              '*job*/com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService#1016' ACQ=-45s80ms (uid=1000 pid=512 ws=WorkSource{10131 com.google.android.apps.messaging})
+  PARTIAL_WAKE_LOCK              '*job*/com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService#1017' ACQ=-44s87ms (uid=1000 pid=512 ws=WorkSource{10131 com.google.android.apps.messaging})
+  PARTIAL_WAKE_LOCK              'NetworkStats' ACQ=-132ms (uid=1000 pid=512)
+  mCurrentFocus=null
+  mHoldScreenWindow=null
+  Proto: TEST_GROUP WM_DEBUG_ADD_REMOVE WM_DEBUG_ANIM WM_DEBUG_APP_TRANSITIONS WM_DEBUG_APP_TRANSITIONS_ANIM WM_DEBUG_BACK_PREVIEW WM_DEBUG_BOOT WM_DEBUG_CONFIGURATION WM_DEBUG_CONTAINERS WM_DEBUG_CONTENT_RECORDING WM_DEBUG_DRAW WM_DEBUG_DREAM WM_DEBUG_FOCUS WM_DEBUG_FOCUS_LIGHT WM_DEBUG_IME WM_DEBUG_IMMERSIVE WM_DEBUG_KEEP_SCREEN_ON WM_DEBUG_LOCKTASK WM_DEBUG_ORIENTATION WM_DEBUG_RECENTS_ANIMATIONS WM_DEBUG_REMOTE_ANIMATIONS WM_DEBUG_RESIZE WM_DEBUG_SCREEN_ON WM_DEBUG_STARTING_WINDOW WM_DEBUG_STATES WM_DEBUG_SWITCH WM_DEBUG_SYNC_ENGINE WM_DEBUG_TASKS WM_DEBUG_WALLPAPER WM_DEBUG_WINDOW_INSETS WM_DEBUG_WINDOW_MOVEMENT WM_DEBUG_WINDOW_ORGANIZER WM_DEBUG_WINDOW_TRANSITIONS WM_DEBUG_WINDOW_TRANSITIONS_MIN WM_ERROR WM_SHOW_SURFACE_ALLOC WM_SHOW_TRANSACTIONS
