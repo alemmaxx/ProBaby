@@ -220,6 +220,7 @@ class LoopTest {
         shot("13c-button")
         fun pa(): ParentActivity? { var a: ParentActivity? = null; ins.runOnMainSync { a = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<ParentActivity>().firstOrNull() }; return a }
         val glass = android.graphics.Point().also { @Suppress("DEPRECATION") (c.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealSize(it) }; val small = pa()!!.view!!.width
+        sh("settings put secure immersive_mode_confirmations confirmed")      // Android's own one-time explanation would cover the page
         tap("Penuhkan skrin"); until("picture as wide as the phone", 8) { pa()?.view?.width == glass.x }; Thread.sleep(2000); shot("13c-full")
         tap("Penuhkan skrin"); until("small again", 8) { pa()?.view?.width == small }; tap("Penuhkan skrin"); until("full again", 8) { pa()?.view?.width == glass.x }; ins.uiAutomation.performGlobalAction(1); until("back leaves full screen only", 8) { pa()?.view?.width == small }; Thread.sleep(800); shot("13c-after")
         // sleep sound, light answer, cry log
