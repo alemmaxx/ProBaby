@@ -146,13 +146,14 @@ class ParentActivity : AppCompatActivity() {
     /* the picture over the whole phone: no bars, no edges; a wide picture turns the phone's screen on its side */
     private fun screen(on: Boolean) { whole(on); edges(on)
         // also over the strip next to the front camera
-        window.decorView.setOnApplyWindowInsetsListener { v, i -> @Suppress("DEPRECATION") v.onApplyWindowInsets(if (full && !pip) i.consumeSystemWindowInsets().let { if (Build.VERSION.SDK_INT >= 28) it.consumeDisplayCutout() else it } else i) }; androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, !on)
-        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) else window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS); window.decorView.requestApplyInsets()
+        fitters.forEach { it.fitsSystemWindows = !on; if (on) it.setPadding(0, 0, 0, 0) }; window.decorView.requestApplyInsets()
         (fullBtn.getChildAt(1) as TextView).text = if (on) t("Keluar", "Exit") else t("Penuh", "Full")
         val w = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView); w.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val all = androidx.core.view.WindowInsetsCompat.Type.systemBars(); if (on) w.hide(all) else w.show(all)
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT }
         requestedOrientation = if (on && shape > 1.05f) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+    /* the layers around the page that keep it below the front camera */
+    private val fitters by lazy { generateSequence(page.parent as? View) { it.parent as? View }.filter { it.fitsSystemWindows }.toList() }
     private fun edges(none: Boolean) { page.setPadding(dp(if (none) 0 else 18), dp(if (none) 0 else 14), dp(if (none) 0 else 18), dp(if (none) 0 else 16)); (stage.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (none) 0 else 12); stage.requestLayout() }
     private fun zoom(z: Float, x: Float, y: Float) { val k = if (z < 1.06f) 1f else z.coerceAtMost(5f); val h = 0.5f / k; look.zoom = k; look.cx = x.coerceIn(h, 1 - h); look.cy = y.coerceIn(h, 1 - h)
         zoomTx.text = "%.1f×".format(java.util.Locale.US, k); zoomTx.visibility = if (k > 1f && !pip) View.VISIBLE else View.GONE }
