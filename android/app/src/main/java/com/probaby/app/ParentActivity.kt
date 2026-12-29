@@ -146,7 +146,8 @@ class ParentActivity : AppCompatActivity() {
     /* the picture over the whole phone: no bars, no edges; a wide picture turns the phone's screen on its side */
     private fun screen(on: Boolean) { whole(on); edges(on)
         // also over the strip next to the front camera
-        window.decorView.setOnApplyWindowInsetsListener { v, i -> @Suppress("DEPRECATION") v.onApplyWindowInsets(if (full && !pip) i.consumeSystemWindowInsets().let { if (Build.VERSION.SDK_INT >= 28) it.consumeDisplayCutout() else it } else i) }; window.decorView.requestApplyInsets()
+        window.decorView.setOnApplyWindowInsetsListener { v, i -> @Suppress("DEPRECATION") v.onApplyWindowInsets(if (full && !pip) i.consumeSystemWindowInsets().let { if (Build.VERSION.SDK_INT >= 28) it.consumeDisplayCutout() else it } else i) }; androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, !on)
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) else window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS); window.decorView.requestApplyInsets()
         (fullBtn.getChildAt(1) as TextView).text = if (on) t("Keluar", "Exit") else t("Penuh", "Full")
         val w = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView); w.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val all = androidx.core.view.WindowInsetsCompat.Type.systemBars(); if (on) w.hide(all) else w.show(all)
