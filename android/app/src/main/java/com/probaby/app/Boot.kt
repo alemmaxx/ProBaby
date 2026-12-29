@@ -37,7 +37,12 @@ class Boot : BroadcastReceiver() {
         /* Some phones put an app to sleep although it asked to stay awake. An alarm every 10 minutes wakes the baby phone again */
         const val GUARD = "com.probaby.app.GUARD"
         private fun bell(c: Context) = android.app.PendingIntent.getBroadcast(c, 8, Intent(c, Boot::class.java).setAction(GUARD), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
-        fun guard(c: Context, ms: Long = 600_000) { try { c.getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, bell(c)) } catch (e: Exception) {} }
+        /* phones known to do this, or caught doing it: a wake-up clock alarm every 5 minutes, which no phone holds back */
+        private fun strong(c: Context) = page() != null || Prefs(c).napped
+        fun guard(c: Context, ms: Long = if (strong(c)) 300_000 else 600_000) {
+            if (strong(c)) try { val m = c.getSystemService(android.app.AlarmManager::class.java)
+                m.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + ms, android.app.PendingIntent.getActivity(c, 9, Intent(c, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)), bell(c)); return } catch (e: Exception) { android.util.Log.i("pbfar", "guard: $e") }
+            try { c.getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, bell(c)) } catch (e: Exception) {} }
         fun unguard(c: Context) { try { c.getSystemService(android.app.AlarmManager::class.java).cancel(bell(c)) } catch (e: Exception) {} }
         fun allowed(c: Context) = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(c)
         /* Android gives camera and microphone only to an app that is on the screen, so open the baby page. Not allowed, or it did not help: ask for one tap */

@@ -149,12 +149,14 @@ class CryLog(c: Context) {
     private fun save(now: Long) { l.removeAll { it[0] < now - 14 * 86400 || it[0] > now + 86400 }; while (l.size > 400) l.removeAt(0); val s = json().toString(); Thread { synchronized(f) { try { f.writeText(s) } catch (e: Exception) {} } }.start() }
     /* when the camera was on, so the report knows what it can tell about */
     private val f2 = File(c.filesDir, "watch.json"); private val w = ArrayList<LongArray>(); private var saved = 0L
-    init { try { val a = JSONArray(f2.readText()); for (i in 0 until a.length()) a.getJSONArray(i).let { w.add(longArrayOf(it.getLong(0), it.getLong(1))) } } catch (e: Exception) {} }
+    init { try { val a = JSONArray(f2.readText()); for (i in 0 until a.length()) a.getJSONArray(i).let { w.add(longArrayOf(it.getLong(0), it.getLong(1), it.optLong(2))) } } catch (e: Exception) {} }
+    /* why it was not on before the next stretch: 1 phone off, 2 app closed by the phone, 3 app put to sleep by the phone, 4 Stop was pressed */
+    var next = 0
     fun alive(now: Long = System.currentTimeMillis() / 1000) {
-        val e = w.lastOrNull(); if (e != null && now >= e[0] && now - (e[0] + e[1]) < 180) e[1] = now - e[0] else w.add(longArrayOf(now, 0))
+        val e = w.lastOrNull(); if (e != null && now >= e[0] && now - (e[0] + e[1]) < 180) e[1] = now - e[0] else w.add(longArrayOf(now, 0, if (e == null) 0 else next.toLong())); next = 3
         if (now - saved > 120 || now < saved) { saved = now; w.removeAll { it[0] < now - 14 * 86400 || it[0] > now + 86400 }; while (w.size > 300) w.removeAt(0); val s = watched().toString(); Thread { synchronized(f2) { try { f2.writeText(s) } catch (e: Exception) {} } }.start() }
     }
-    fun watched() = JSONArray().apply { w.forEach { put(JSONArray().put(it[0]).put(it[1])) } }
+    fun watched() = JSONArray().apply { w.forEach { put(JSONArray().put(it[0]).put(it[1]).put(it[2])) } }
     fun json() = JSONArray().apply { l.takeLast(400).forEach { put(JSONArray().put(it[0]).put(it[1])) } }
 }
 
@@ -177,6 +179,9 @@ class LogActivity : androidx.appcompat.app.AppCompatActivity() {
     }
     private val poll = object : Runnable { override fun run() { if (isDestroyed) return; ParentService.inst?.askLog(); draw(); list.postDelayed(this, 1500) } }
     private fun long(s: Long) = if (s < 3600) "${s / 60} min" else "${s / 3600}" + t("j", "h") + " ${s % 3600 / 60}m"
+    /* the reason the baby phone itself gave for a stop; an older one gives none */
+    private fun why(w: JSONArray?, end: Long, i: Int) = when ((0 until (w?.length() ?: 0)).map { w!!.getJSONArray(it) }.firstOrNull { it.getLong(0) >= end }?.optInt(2) ?: 0) {
+        1 -> t("Telefon padam", "Phone was off"); 2 -> t("App ditutup telefon", "Closed by phone"); 3 -> t("App ditidurkan telefon", "Put to sleep by phone"); 4 -> t("Henti ditekan", "Stop was pressed"); else -> if (i == 0) t("Terhenti", "Stopped") else "" }
     /* recordings known on this phone, to play the one of a cry */
     private val clips by lazy { RecActivity.known(this) }
     private fun len(s: Long) = if (s < 60) "$s " + t("saat", "sec") else "${(s + 30) / 60} " + t("minit", "min")
@@ -193,7 +198,7 @@ class LogActivity : androidx.appcompat.app.AppCompatActivity() {
             fun line(ic: Int, a: String, b: String) = addView(row().apply { addView(icon(ic, C.LAMP), lp(dp(22), dp(22))); addView(txt(a, 15, C.SOFT), lp(0, WRAP, 1f, l = dp(12))); addView(txt(b, 16, C.CREAM, true)) }, lp(FILL, WRAP, t = dp(12)))
             line(R.drawable.ic_moon, t("Senyap paling lama", "Longest quiet time"), long(night.quiet)); line(R.drawable.ic_ear, t("Menangis", "Crying"), if (night.cries == 0) t("Tiada", "None") else "${night.cries} " + t("kali", "times") + " · " + len(night.crying)); line(R.drawable.ic_video, t("Dipantau", "Watched"), long(night.watched))
             val hm = SimpleDateFormat("HH:mm", Locale.US); val gaps = Night.gaps(o, n0, n0 + 14 * 3600)
-            gaps.sortedByDescending { it[1] - it[0] }.take(4).sortedBy { it[0] }.forEachIndexed { i, x -> line(R.drawable.ic_stop, if (i == 0) t("Terhenti", "Stopped") else "", hm.format(Date(x[0] * 1000)) + "–" + hm.format(Date(x[1] * 1000))) }
+            gaps.sortedByDescending { it[1] - it[0] }.take(4).sortedBy { it[0] }.forEachIndexed { i, x -> line(R.drawable.ic_stop, why(s.watch, x[1], i), hm.format(Date(x[0] * 1000)) + "–" + hm.format(Date(x[1] * 1000))) }
         }, lp(FILL, WRAP, b = dp(12)))
         if (e.isEmpty()) { list.addView(txt(t("Belum ada tangisan", "No crying yet"), 16, C.SOFT)); return }
         val day = SimpleDateFormat("yyyyMMdd", Locale.US); val hm = SimpleDateFormat("HH:mm", Locale.US); val today = day.format(Date())

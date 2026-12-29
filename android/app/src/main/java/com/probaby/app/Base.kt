@@ -80,6 +80,8 @@ class Prefs(c: Context) {
     var runBoot get() = p.getInt("runBoot", 0); set(v) { p.edit().putInt("runBoot", v).apply() }
     var seenBoot get() = p.getInt("seenBoot", 0); set(v) { p.edit().putInt("seenBoot", v).commit() }
     var why get() = p.getInt("why", 0); set(v) { p.edit().putInt("why", v).apply() }
+    /* this phone has put the app to sleep before: the guard then uses the kind of alarm a wake-up clock uses */
+    var napped get() = p.getBoolean("napped", false); set(v) { p.edit().putBoolean("napped", v).apply() }
     var paired get() = p.getBoolean("paired", false); set(v) { p.edit().putBoolean("paired", v).apply() }
     /* which terms were agreed to, and when */
     var terms get() = p.getInt("terms", 0); set(v) { p.edit().putInt("terms", v).apply() }

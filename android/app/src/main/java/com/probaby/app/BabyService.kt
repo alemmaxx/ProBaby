@@ -85,12 +85,13 @@ class BabyService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(Notes.ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(Notes.ON, n)
         } catch (e: Exception) { again(); return }
+        val why = if (!prefs.babyOn) 4 else if (prefs.runBoot != 0 && prefs.runBoot != Boot.count(this)) 1 else 2
         up = true; prefs.babyOn = true; prefs.runBoot = Boot.count(this); Boot.guard(this)
         awake = Awake(this); Rtc.init(this)
         vSource = Rtc.baby.factory.createVideoSource(false); vTrack = Rtc.baby.factory.createVideoTrack("pb-v", vSource); vTrack.addSink(preview)
         aTrack = Rtc.mic()
         prefs.cool = false; prefs.hd = 3
-        songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.last = clips.list().firstOrNull()?.name ?: ""; recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
+        songs = Songs(this); clips = Clips(this); recorder = Recorder(clips); recorder.last = clips.list().firstOrNull()?.name ?: ""; recorder.small = prefs.cool; vTrack.addSink(recorder); log = CryLog(this); log.next = why; sound = SoundPlayer(this) { cry.setOwnSound(false) }; vTrack.addSink(motionTap); applyZone()
         Rtc.baby.onPcm = { a, n1, r, c ->
             val now = SystemClock.elapsedRealtime(); lastPcm = now
             if (!checkSilence || a.any { it.toInt() != 0 }) lastReal = now
@@ -227,7 +228,7 @@ class BabyService : Service() {
 
     /* the phone had put us to sleep: take the lock again, and open the lines anew so the parent phone can come back at once */
     private var tickAt = 0L
-    private fun slept(ms: Long) { android.util.Log.i("pbfar", "baby: slept ${ms / 1000} s"); awake.renew(); val now = SystemClock.elapsedRealtime(); lastPcm = now; lastReal = now; Meet.fresh(); if (calls.isEmpty()) meeting(); serve() }
+    private fun slept(ms: Long) { android.util.Log.i("pbfar", "baby: slept ${ms / 1000} s"); log.next = 3; if (ms > 900_000 && !prefs.napped) { prefs.napped = true; Boot.guard(this) }; awake.renew(); val now = SystemClock.elapsedRealtime(); lastPcm = now; lastReal = now; Meet.fresh(); if (calls.isEmpty()) meeting(); serve() }
     /* the 10 minute alarm */
     fun nudge() { awake.renew(); main.removeCallbacks(tick); main.post(tick) }
     /* alive message + loudness + battery, 3 times a second */
