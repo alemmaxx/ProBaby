@@ -62,6 +62,9 @@ class LoopTest {
         assertTrue(page()!!.lit); tap("Malap"); until("screen may go off", 6) { page()?.lit == false }; ins.uiAutomation.performGlobalAction(1); until("screen stays on", 6) { page()?.lit == true }
         // a switch went off later: the baby page says so
         Prefs(c).paired = true; sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW ignore"); until("one step left", 10) { Boot.steps(c) == 1 && find(ins.uiAutomation.rootInActiveWindow, "Sediakan telefon · 1 langkah ›") }; shot("3s-line"); sh("appops set ${c.packageName} SYSTEM_ALERT_WINDOW allow"); until("line gone", 10) { !find(ins.uiAutomation.rootInActiveWindow, "Sediakan telefon · 1 langkah ›") }; Prefs(c).paired = false
+        // the log remembers why the camera was not on
+        val box = java.io.File(c.cacheDir, "logtest").apply { deleteRecursively(); mkdirs() }; val cw = object : android.content.ContextWrapper(c) { override fun getFilesDir() = box }
+        val b0 = System.currentTimeMillis() / 1000 - 50_000; CryLog(cw).apply { next = 2; alive(b0); alive(b0 + 100); alive(b0 + 1000); next = 1; alive(b0 + 5000); alive(b0 + 5060) }.watched().let { assertEquals("[[$b0,100,0],[${b0 + 1000},0,3],[${b0 + 5000},60,1]]", it.toString()) }
         // sound line: only the opus line changes, once
         val sd = "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=fmtp:96 x=1\r\n"; assertEquals(sd.replace("fec=1", "fec=1;usedtx=1"), Rtc.quietLine(sd)); assertEquals(Rtc.quietLine(sd), Rtc.quietLine(Rtc.quietLine(sd))); assertEquals("x", Rtc.quietLine("x"))
         // night light: off until asked for, then orange and with the camera on the screen side; afterwards everything as before

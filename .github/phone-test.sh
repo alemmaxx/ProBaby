@@ -59,7 +59,7 @@ adb logcat -d | grep -E "AndroidRuntime|FATAL|probaby|DEBUG  " | tail -300 > sho
 # empty battery: the phone restarts and the baby phone goes back to work by itself, nobody touches it
 boots() {
   D=/data/data/$P; U=$(adb shell stat -c %U $D | tr -d '\r'); adb shell am force-stop $P; adb shell appops set $P SYSTEM_ALERT_WINDOW allow
-  adb shell "rm -f $D/files/clips/*; echo '<map><boolean name=\"paired\" value=\"true\" /><int name=\"rec\" value=\"3\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
+  adb shell "rm -f $D/files/clips/*; echo '<map><boolean name=\"paired\" value=\"true\" /><boolean name=\"napped\" value=\"true\" /><int name=\"rec\" value=\"3\" /></map>' > $D/shared_prefs/pb.xml; chown $U:$U $D/shared_prefs/pb.xml"
   adb shell am start -W -n $P/.BabyActivity >/dev/null; sleep 10; echo "before: $(adb shell cat $D/shared_prefs/pb.xml | grep -c 'babyOn. value=.true')"
   adb shell settings put system screen_off_timeout 15000; adb shell settings put global stay_on_while_plugged_in 0; adb shell sync; adb reboot; sleep 15; timeout 200 adb wait-for-device; for i in $(seq 1 80); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
   sleep 60; adb root; sleep 3; timeout 60 adb wait-for-device; adb exec-out screencap -p > shots/boot.png
@@ -70,6 +70,7 @@ boots() {
   R=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); W=$(adb shell dumpsys power | grep -o "mWakefulness=[A-Za-z]*" | head -1); echo "screen $W"; echo "after restart: service $R, recording $S1 -> $S2, listening $(adb shell netstat -ltn 2>/dev/null | grep -c 47815)"
   adb logcat -d | grep -E "AndroidRuntime|probaby" | tail -60 > shots/bootlog.txt
   # the phone freezes the app, then the alarm wakes it: it notices, and records again
+  adb shell dumpsys alarm > shots/alarm.txt; K=$(grep -A14 "com.probaby.app.GUARD" shots/alarm.txt | grep -ci "alarm clock\|AlarmClockInfo"); echo "wake-up clock kind: $K"
   echo "guard set: $(adb shell dumpsys alarm | grep -c 'com.probaby.app.GUARD')"; I=$(adb shell pidof $P | tr -d '\r'); adb logcat -c; adb shell kill -STOP $I; sleep 60; adb shell kill -CONT $I; adb shell am broadcast -n $P/.Boot -a com.probaby.app.GUARD >/dev/null; sleep 12
   G=$(adb logcat -d | grep -c "baby: slept"); L=$(adb shell netstat -ltn 2>/dev/null | grep -c 47815); echo "frozen: noticed $G, listening $L"
   # the app is closed by the phone: it opens again by itself
@@ -81,7 +82,7 @@ boots() {
   # the phone blocked the start after a restart: opening the app is enough, and it says what to allow
   adb shell am force-stop $P; adb shell "sed -i -e 's/name=.runBoot. value=.[0-9]*./name=\"runBoot\" value=\"99\"/' -e 's/name=.seenBoot. value=.[0-9]*./name=\"seenBoot\" value=\"1\"/' $D/shared_prefs/pb.xml"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 15
   adb exec-out screencap -p > shots/blocked.png; X=$(adb shell cat $D/shared_prefs/pb.xml | grep -c 'name="why" value="1"'); Y=$(adb shell dumpsys activity services $P | grep -c "ServiceRecord.*BabyService"); echo "blocked: known $X, running $Y"
-  [ "$Z" -gt 0 ] && [ "$X" -gt 0 ] && [ "$Y" -gt 0 ] && [ "$G" -gt 0 ] && [ "$L" -gt 0 ] && [ "$N" -gt 0 ] && [ "$S4" -gt "$S3" ] && [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
+  [ "$K" -gt 0 ] && [ "$Z" -gt 0 ] && [ "$X" -gt 0 ] && [ "$Y" -gt 0 ] && [ "$G" -gt 0 ] && [ "$L" -gt 0 ] && [ "$N" -gt 0 ] && [ "$S4" -gt "$S3" ] && [ "$R" -gt 0 ] && [ "$S2" -gt "$S1" ] && [[ "$W" != *Awake* ]] && echo "BOOT OK"
 }
 boots 2>&1 | tee shots/boot.txt
 grep -q "^BOOT OK" shots/boot.txt && grep -q "^OK (" shots/result.txt && [ $(grep -c "OK$" shots/swipe.txt) = 4 ] && grep -q "^OWNER OK" shots/owner.txt
