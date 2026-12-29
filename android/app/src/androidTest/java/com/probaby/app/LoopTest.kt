@@ -217,7 +217,11 @@ class LoopTest {
         ui { ParentService.inst!!.together(false) }; until("one parent again", 15) { BabyService.inst!!.parents == 1 }; Prefs(c).forget("zzzzzzzz"); assertEquals(mainPair.id, Prefs(c).pair!!.id); go(ParentActivity::class.java); Thread.sleep(1500)
         // picture quality really arrives, and the whole-screen view
         ui { ParentService.inst!!.hd(1) }; until("HD arrives", 40) { ParentService.inst!!.video.size > 500_000 }; ui { ParentService.inst!!.hd(0) }; until("saver arrives", 30) { ParentService.inst!!.video.size in 1..(480 * 640) }; ui { ParentService.inst!!.hd(1) }; until("HD again", 40) { ParentService.inst!!.video.size > 500_000 }
-        tap("Skrin penuh"); Thread.sleep(1500); shot("13c-full"); tap("Skrin penuh"); Thread.sleep(800)
+        shot("13c-button")
+        fun pa(): ParentActivity? { var a: ParentActivity? = null; ins.runOnMainSync { a = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<ParentActivity>().firstOrNull() }; return a }
+        val glass = android.graphics.Point().also { @Suppress("DEPRECATION") (c.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealSize(it) }; val small = pa()!!.view!!.width
+        tap("Penuhkan skrin"); until("picture as wide as the phone", 8) { pa()?.view?.width == glass.x }; Thread.sleep(2000); shot("13c-full")
+        tap("Penuhkan skrin"); until("small again", 8) { pa()?.view?.width == small }; tap("Penuhkan skrin"); until("full again", 8) { pa()?.view?.width == glass.x }; ins.uiAutomation.performGlobalAction(1); until("back leaves full screen only", 8) { pa()?.view?.width == small }; Thread.sleep(800); shot("13c-after")
         // sleep sound, light answer, cry log
         tap("Bunyi tidur"); tap("Lagu tidur"); until("lullaby", 5) { BabyService.inst!!.sound.kind == 4 }; shot("14-sleep"); tap("Lagu tidur"); until("quiet", 5) { BabyService.inst!!.sound.kind == 0 }; Thread.sleep(500)
         // the parent's own song: sent to the baby phone, plays there, can be removed

@@ -30,7 +30,7 @@ class ParentActivity : AppCompatActivity() {
     private lateinit var status: TextView; private lateinit var bat: TextView; private lateinit var cover: TextView; private lateinit var bar: SoundBar
     private lateinit var bVideo: IconBtn; private lateinit var bSound: IconBtn;
     private lateinit var old: TextView; private lateinit var bRec: IconBtn; private lateinit var bTalk: IconBtn; private lateinit var bLight: IconBtn; private lateinit var bSleep: IconBtn; private lateinit var root: FrameLayout; private var sheet: View? = null; private var full = false; private lateinit var adder: View; private lateinit var cam: TextView; private lateinit var plan: TextView; private var finder: Finder? = null; private var videoAt = 0L; private var zoneBox: View? = null; private lateinit var stage: FrameLayout; private var wasFar = false; private lateinit var alarm: LinearLayout; private lateinit var alarmText: TextView
-    val look = NightDrawer(); private var pip = false; private lateinit var pipBtn: View; private lateinit var recBtn: LinearLayout; private lateinit var netTx: TextView; private lateinit var zoomTx: TextView; private lateinit var page: LinearLayout
+    val look = NightDrawer(); private var pip = false; private lateinit var pipBtn: View; private lateinit var fullBtn: LinearLayout; private lateinit var recBtn: LinearLayout; private lateinit var netTx: TextView; private lateinit var zoomTx: TextView; private lateinit var page: LinearLayout
     private var video = true; private var built = false; private var visible = false; private var liveAt = 0L      // the first seconds are not judged
     private val note = registerForActivityResult(ActivityResultContracts.RequestPermission()) { stayAwake() }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -44,7 +44,7 @@ class ParentActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); prefs = Prefs(this); Lang.en = prefs.en
         if (empty) { build(); built = true } else begin(false)
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else if (full) stage.performClick() else leave() } })
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (sheet != null) close() else if (full) screen(false) else leave() } })
     }
     private fun scanNow() = scan.launch(ScanOptions().setCaptureActivity(ScanActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true).setPrompt(t("Imbas QR telefon bayi", "Scan baby phone QR")))
 
@@ -71,7 +71,7 @@ class ParentActivity : AppCompatActivity() {
             override fun onFrameResolutionChanged(w: Int, h: Int, turn: Int) { post { shape = if (turn % 180 == 0) w / h.toFloat() else h / w.toFloat(); fit() } } }, org.webrtc.EglBase.CONFIG_PLAIN, look); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true) }
         stage.addView(view, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         stage.addOnLayoutChangeListener { _, l, u, r2, d, l0, u0, r0, d0 -> if (r2 - l != r0 - l0 || d - u != d0 - u0) stage.post { fit() } }
-        stage.contentDescription = t("Skrin penuh", "Full screen"); page = r; stage.setOnClickListener { if (ParentService.inst?.on == true && zoneBox == null) whole(!full) }
+        stage.contentDescription = t("Skrin penuh", "Full screen"); page = r; stage.setOnClickListener { if (full) screen(false) else if (ParentService.inst?.on == true && zoneBox == null) screen(true) }
         // tap = focus there, double tap = whole screen, hold = automatic again
         val touch = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: android.view.MotionEvent) = true
@@ -89,6 +89,8 @@ class ParentActivity : AppCompatActivity() {
         fun tool(ic: Int, label: String, about: String, f: () -> Unit) = col().apply { gravity = Gravity.CENTER; background = tapBox(0x99131A2B.toInt(), 12); contentDescription = about; setOnClickListener { f() }; addView(icon(ic, C.CREAM), lp(dp(22), dp(22))); addView(txt(label, 10, C.CREAM).apply { maxLines = 1; gravity = Gravity.CENTER }, lp(FILL, WRAP)) }
         pipBtn = tool(R.drawable.ic_pip, t("Kecilkan", "Float"), t("Video terapung", "Floating video")) { floating() }
         stage.addView(pipBtn, FrameLayout.LayoutParams(dp(56), dp(50), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(70), dp(8)) })
+        fullBtn = tool(R.drawable.ic_full, t("Penuh", "Full"), t("Penuhkan skrin", "Fill the screen")) { stage.performClick() }
+        stage.addView(fullBtn, FrameLayout.LayoutParams(dp(56), dp(50), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(132), dp(8)) })
         recBtn = tool(R.drawable.ic_rec, t("Rakam", "Rec"), t("Rakam sekarang", "Record now")) { ready { p -> val v = !p.recNow; p.recNow(v); refresh(); Toast.makeText(this, if (v) t("Merakam…", "Recording…") else t("Disimpan dalam Rakaman", "Saved in Record"), Toast.LENGTH_SHORT).show() } }
         stage.addView(recBtn, FrameLayout.LayoutParams(dp(56), dp(50), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(8), dp(8)) })
         netTx = txt("", 11, C.CREAM).apply { background = box(0x99131A2B.toInt(), 8); setPadding(dp(8), dp(3), dp(8), dp(3)); visibility = View.GONE }
@@ -137,10 +139,17 @@ class ParentActivity : AppCompatActivity() {
         val p = v.layoutParams; if (p.width != a || p.height != b) { p.width = a; p.height = b; v.layoutParams = p }
         // no black sides: the page itself shows next to an upright picture, and the buttons stay on the picture
         val big = full || pip; if (big != dark) { dark = big; stage.background = if (big) box(Color.BLACK, 4) else null }
-        val side = (w - a) / 2f; recBtn.translationX = -side; pipBtn.translationX = -side; netTx.translationX = side; zoomTx.translationX = -side }
+        val side = (w - a) / 2f; recBtn.translationX = -side; pipBtn.translationX = -side; fullBtn.translationX = -side; netTx.translationX = side; zoomTx.translationX = -side }
     private var dark: Boolean? = null
     /* only the picture */
     private fun whole(hide: Boolean) { full = hide; for (i in 0 until page.childCount) page.getChildAt(i).let { if (it !== stage && it !== old && (it !== warn || hide)) it.visibility = if (hide) View.GONE else View.VISIBLE } }
+    /* the picture over the whole phone: no bars, no edges; a wide picture turns the phone's screen on its side */
+    private fun screen(on: Boolean) { whole(on); edges(on); (fullBtn.getChildAt(1) as TextView).text = if (on) t("Keluar", "Exit") else t("Penuh", "Full")
+        val w = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView); w.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val all = androidx.core.view.WindowInsetsCompat.Type.systemBars(); if (on) w.hide(all) else w.show(all)
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT }
+        requestedOrientation = if (on && shape > 1.05f) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+    private fun edges(none: Boolean) { page.setPadding(dp(if (none) 0 else 18), dp(if (none) 0 else 14), dp(if (none) 0 else 18), dp(if (none) 0 else 16)); (stage.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (none) 0 else 12); stage.requestLayout() }
     private fun zoom(z: Float, x: Float, y: Float) { val k = if (z < 1.06f) 1f else z.coerceAtMost(5f); val h = 0.5f / k; look.zoom = k; look.cx = x.coerceIn(h, 1 - h); look.cy = y.coerceIn(h, 1 - h)
         zoomTx.text = "%.1f×".format(java.util.Locale.US, k); zoomTx.visibility = if (k > 1f && !pip) View.VISIBLE else View.GONE }
     /* the video in a small window above other apps; no extra permission is needed */
@@ -163,8 +172,8 @@ class ParentActivity : AppCompatActivity() {
         /* true once, right after the video went into the small window */
         fun justFloated(): Boolean { val y = floatAt > 0 && android.os.SystemClock.elapsedRealtime() - floatAt < 5000; floatAt = 0; return y } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (!built) return
-        pip = on; if (on) { pipOk = true; close() }; whole(on); page.setPadding(dp(if (on) 0 else 18), dp(if (on) 0 else 14), dp(if (on) 0 else 18), dp(if (on) 0 else 16))
-        (stage.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (on) 0 else 12); stage.requestLayout(); zoom(look.zoom, look.cx, look.cy); refresh() }
+        pip = on; if (on) { pipOk = true; close(); if (full) screen(false) }; whole(on); edges(on)
+        zoom(look.zoom, look.cx, look.cy); refresh() }
 
     /* ---- sheets from the bottom ---- */
     private fun close() { finder?.stop(); finder = null; sheet?.let { root.removeView(it) }; sheet = null }
@@ -315,6 +324,7 @@ class ParentActivity : AppCompatActivity() {
         val now = android.os.SystemClock.elapsedRealtime(); if (s.video.frames != seen) { seen = s.video.frames; seenAt = now }
         val live = s.on && video && now - seenAt < 4000; if (!live) liveAt = 0 else if (liveAt == 0L) liveAt = now; val warm = now - liveAt < 6000; fit()
         cover.visibility = if (live) View.GONE else View.VISIBLE; pipBtn.visibility = if (live && !pip && zoneBox == null && canFloat) View.VISIBLE else View.GONE
+        fullBtn.visibility = if (full && !pip || live && !pip && zoneBox == null) View.VISIBLE else View.GONE
         recBtn.visibility = if (live && !pip && zoneBox == null) View.VISIBLE else View.GONE; if (recBtn.isSelected != s.recNow) { recBtn.isSelected = s.recNow; recBtn.background = tapBox(if (s.recNow) 0xFFE5484D.toInt() else 0x99131A2B.toInt(), 12); (recBtn.getChildAt(1) as TextView).text = if (s.recNow) t("Henti", "Stop") else t("Rakam", "Rec") }
         // tells a weak line from a busy phone
         val slow = !warm && (s.vf in 1..9 || s.vh in 1..300); netTx.visibility = if (live && !pip && s.vh > 0) View.VISIBLE else View.GONE
@@ -335,6 +345,7 @@ class ParentActivity : AppCompatActivity() {
         }
         bVideo.set(video); bSound.set(prefs.sound)
         val a = s.alarm; if (a != null) close(); alarm.visibility = if (a == null) View.GONE else View.VISIBLE; if (a != null) alarmText.text = s.alarmText(a)
+        if (a != null && full && !pip) screen(false)
         if (a != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // the big alarm must sit above the video
         view?.visibility = if (a == null) View.VISIBLE else View.INVISIBLE
